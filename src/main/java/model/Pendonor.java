@@ -44,6 +44,9 @@ public class Pendonor extends Orang {
         this.alamat = alamat.trim();
     }
     public LocalDate getTanggalJadwal() { return tanggalJadwal; }
+    public void setTanggalJadwal(LocalDate tanggalJadwal) {
+        this.tanggalJadwal = tanggalJadwal;
+    }
     public boolean isIntervalTerpenuhi(LocalDate hariIni) {
         if (tanggalDonorTerakhir == null) return true;
         return ChronoUnit.DAYS.between(tanggalDonorTerakhir, hariIni) >= 56;
