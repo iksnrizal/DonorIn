@@ -27,6 +27,12 @@ public final class SeedData {
         }
         for(int i=1;i<=4;i++)rumah.save(new RumahSakit("HSP-"+String.format("%04d",i),"Rumah Sakit "+i,"Jl. Kesehatan "+i,"022-"+String.format("%07d",100000+i)));
         LocalDate sekarang=LocalDate.now();
+        try(java.sql.Connection koneksi=database.getConnection();
+            java.sql.PreparedStatement ps=koneksi.prepareStatement(
+                "INSERT INTO sesi_donasi(id_sesi,id_pendonor,id_petugas,tanggal_sesi) VALUES(?,?,?,?)")){
+            ps.setString(1,"SES-0001");ps.setString(2,"DNR-0001");ps.setString(3,"STF-0002");
+            ps.setString(4,sekarang.toString());ps.executeUpdate();
+        }catch(java.sql.SQLException e){throw new IllegalStateException("Gagal membuat sesi stok demo",e);}
         int nomor=1;
         for(GolonganDarah g:golongan){
             for(JenisProduk jenis:JenisProduk.values()){
@@ -34,11 +40,11 @@ public final class SeedData {
                 if(g==GolonganDarah.B_NEGATIF||g==GolonganDarah.AB_NEGATIF)jumlah=3;
                 for(int i=0;i<jumlah;i++){
                     LocalDate ambil=sekarang.minusDays(i==0?36: (i==1?14:5));
-                    ProdukDarah p=jenis==JenisProduk.PRC?new SelDarahMerahPekat("BAG-"+String.format("%04d",nomor++),g,ambil,450,StatusKantong.TERSEDIA,"SEED"):new Plasma("BAG-"+String.format("%04d",nomor++),g,ambil,250,StatusKantong.TERSEDIA,"SEED");
+                    ProdukDarah p=jenis==JenisProduk.PRC?new SelDarahMerahPekat("BAG-"+String.format("%04d",nomor++),g,ambil,450,StatusKantong.TERSEDIA,"SES-0001"):new Plasma("BAG-"+String.format("%04d",nomor++),g,ambil,250,StatusKantong.TERSEDIA,"SES-0001");
                     produk.save(p);
                 }
             }
         }
-        PembuatId.sinkronkan("DNR",15);PembuatId.sinkronkan("STF",3);PembuatId.sinkronkan("HSP",4);PembuatId.sinkronkan("BAG",nomor-1);
+        PembuatId.sinkronkan("DNR",15);PembuatId.sinkronkan("STF",3);PembuatId.sinkronkan("HSP",4);PembuatId.sinkronkan("BAG",nomor-1);PembuatId.sinkronkan("SES",1);
     }
 }

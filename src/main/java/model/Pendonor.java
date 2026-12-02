@@ -61,5 +61,5 @@ public class Pendonor extends Orang {
         this.jumlahDonor++;
     }
     public String getPeran() { return "PENDONOR"; }
-    public List<String> getMenuAkses() { return List.of("Dashboard", "Data Pendonor", "Riwayat/Laporan"); }
+    public List<String> getMenuAkses() { return List.of("Data Pendonor", "Riwayat/Laporan"); }
 }

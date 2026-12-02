@@ -30,6 +30,18 @@ class SkripUjiDonorIn {
     private SkriningKesehatan skriningLayak(){
         return new SkriningKesehatan("SCR-0001",55,14.5,120,80,false,false,false);
     }
+    private void buatSesiReferensi(String idSesi)throws Exception{
+        Pendonor p=pendonorLayak();
+        new PendonorRepository(database).save(p);
+        PetugasDonor petugas=new PetugasDonor("STF-0001","Petugas","081234567891",LocalDate.of(1990,1,1));
+        new StafRepository(database).save(petugas);
+        try(java.sql.Connection koneksi=database.getConnection();
+            java.sql.PreparedStatement ps=koneksi.prepareStatement(
+                "INSERT INTO sesi_donasi(id_sesi,id_pendonor,id_petugas,tanggal_sesi) VALUES(?,?,?,?)")){
+            ps.setString(1,idSesi);ps.setString(2,p.getId());ps.setString(3,petugas.getId());
+            ps.setString(4,LocalDate.now().toString());ps.executeUpdate();
+        }
+    }
 
     @Test void registrasiValid() {
         Pendonor p=pendonorLayak();
@@ -56,9 +68,10 @@ class SkripUjiDonorIn {
         SelDarahMerahPekat prc=new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_POSITIF,LocalDate.now().minusDays(36),450,StatusKantong.TERSEDIA,"SES-0001");
         assertTrue(prc.isKedaluwarsa(LocalDate.now()));
     }
-    @Test void stokKurangLimaMemicuAlert() {
+    @Test void stokKurangLimaMemicuAlert() throws Exception {
+        buatSesiReferensi("SES-REF");
         ProdukDarahRepository r=new ProdukDarahRepository(database);
-        r.save(new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_NEGATIF,LocalDate.now(),450,StatusKantong.TERSEDIA,"SES-1"));
+        r.save(new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_NEGATIF,LocalDate.now(),450,StatusKantong.TERSEDIA,"SES-REF"));
         StokService s=new StokService(r);
         assertTrue(s.getPeringatanStok().stream().anyMatch(p->p.startsWith("A-")));
     }

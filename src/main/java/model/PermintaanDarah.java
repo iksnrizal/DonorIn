@@ -37,10 +37,10 @@ public class PermintaanDarah implements Comparable<PermintaanDarah> {
     public int getJumlahTerpenuhi() { return jumlahTerpenuhi; }
     public int getSisaJumlah() { return jumlah - jumlahTerpenuhi; }
     public void tambahTerpenuhi(int jumlah) {
-        if (jumlah < 0 || jumlahTerpenuhi + jumlah > jumlah)
+        if (jumlah < 0 || jumlahTerpenuhi + jumlah > this.jumlah)
             throw new IllegalArgumentException("Jumlah terpenuhi tidak valid");
         jumlahTerpenuhi += jumlah;
-        status = jumlahTerpenuhi == jumlah ? StatusPermintaan.TERPENUHI : StatusPermintaan.SEBAGIAN;
+        status = jumlahTerpenuhi == this.jumlah ? StatusPermintaan.TERPENUHI : StatusPermintaan.SEBAGIAN;
     }
     public PrioritasPermintaan getPrioritas() { return prioritas; }
     public StatusPermintaan getStatus() { return status; }

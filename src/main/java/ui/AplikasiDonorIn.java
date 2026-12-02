@@ -15,7 +15,11 @@ import java.nio.file.Path;
 public final class AplikasiDonorIn {
     public static void main(String[] args) throws Exception {
         int port = 8080;
-        for (int i=0;i<args.length;i++) if (args[i].equals("--port")&&i+1<args.length) port=Integer.parseInt(args[++i]);
+        boolean bukaBrowser=true;
+        for (int i=0;i<args.length;i++) {
+            if (args[i].equals("--port")&&i+1<args.length) port=Integer.parseInt(args[++i]);
+            else if(args[i].equals("--tanpa-browser"))bukaBrowser=false;
+        }
         PengelolaDatabase database=new PengelolaDatabase("donorin.db");
         database.buatSkema();
         SeedData.buatJikaKosong(database);
@@ -31,7 +35,7 @@ public final class AplikasiDonorIn {
         String ip=InetAddress.getLocalHost().getHostAddress();
         System.out.println("DonorIn berjalan di "+url);
         System.out.println("Akses dari HP: http://"+ip+":"+port);
-        if (Desktop.isDesktopSupported()) {
+        if (bukaBrowser&&Desktop.isDesktopSupported()) {
             try { Desktop.getDesktop().browse(URI.create(url)); } catch (Exception ignored) {}
         }
     }

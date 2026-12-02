@@ -14,7 +14,14 @@ public final class PengelolaDatabase {
     }
 
     public Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(url);
+        Connection koneksi=DriverManager.getConnection(url);
+        try(Statement statement=koneksi.createStatement()){
+            statement.execute("PRAGMA foreign_keys = ON");
+            return koneksi;
+        }catch(SQLException e){
+            koneksi.close();
+            throw e;
+        }
     }
 
     public void buatSkema() {
