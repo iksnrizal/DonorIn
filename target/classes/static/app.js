@@ -14,7 +14,7 @@ async function panggil(endpoint,options={}){
 }
 function tampilanMasuk(){
   tabAktif="Masuk";document.body.innerHTML=`<main class="login-sampul"><section class="login-kartu kaca" aria-labelledby="judulMasuk">
-    <button id="tombolTemaMasuk" class="tombol-tema" type="button" aria-label="Ubah tema">Malam</button>
+    <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
     <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div><p class="tagline">Setetes Darah, Sejuta Harapan.</p>
     <h1 id="judulMasuk" class="judul-halaman">Masuk ke DonorIn</h1><form id="formMasuk" class="grid-form">
       <div class="lapangan"><label for="id">ID pengguna</label><input id="id" name="id" required autocomplete="username" placeholder="STF-0001"></div>
@@ -27,8 +27,24 @@ function tampilanMasuk(){
 }
 function mulaiAplikasi(){
   document.body.innerHTML=`<div class="blob satu"></div><div class="blob dua"></div><div class="blob tiga"></div><div class="lapisan">
-    <nav class="tab-atas kaca" aria-label="Navigasi utama"><div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div><div id="tabDaftar" class="tab-daftar"></div><span class="identitas">${nama} • ${peran.replaceAll("_"," ")}</span><button id="tombolTema" class="tombol-tema" type="button" aria-label="Ubah tema">Malam</button><button id="tombolKeluar" class="keluar">Keluar</button></nav>
+    <nav class="tab-atas kaca" aria-label="Navigasi utama">
+      <div class="nav-kepala">
+        <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
+        <div class="nav-aksi">
+          <div class="profil-pengguna" aria-label="Profil pengguna">
+            <span id="avatarPengguna" class="avatar-pengguna" aria-hidden="true">DI</span>
+            <span class="profil-info"><b id="namaProfil"></b><small id="peranProfil"></small></span>
+          </div>
+          <button id="tombolTema" class="tombol-tema" type="button"></button>
+          <button id="tombolKeluar" class="keluar">Keluar</button>
+        </div>
+      </div>
+      <div id="tabDaftar" class="tab-daftar"></div>
+    </nav>
     <section id="konten" aria-live="polite"></section></div><div id="toast" class="toast" role="status"></div>`;
+  $("#namaProfil").textContent=nama;
+  $("#peranProfil").textContent=peran.replaceAll("_"," ");
+  $("#avatarPengguna").textContent=inisialNama(nama);
   const pilihan=menu.map(x=>x==="Dashboard"?"Dasbor":x);
   for(const namaTab of pilihan){const b=document.createElement("button");b.className="tab-tombol";b.textContent=namaTab;b.onclick=()=>bukaTab(namaTab);$("#tabDaftar").append(b)}
   perbaruiTombolTema($("#tombolTema"));
@@ -128,12 +144,11 @@ if(!token)tampilanMasuk();else{
 
 function siapkanTema(){
   const tersimpan=localStorage.getItem("donorin.tema");
-  const tema=tersimpan||(window.matchMedia("(prefers-color-scheme: dark)").matches?"malam":"terang");
+  const tema=tersimpan||"terang";
   document.documentElement.dataset.tema=tema;
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",e=>{
-    if(!localStorage.getItem("donorin.tema"))document.documentElement.dataset.tema=e.matches?"malam":"terang";
-    perbaruiSemuaTombolTema();
-  });
+}
+function inisialNama(namaLengkap){
+  return namaLengkap.trim().split(/\s+/).slice(0,2).map(kata=>kata[0]).join("").toUpperCase()||"DI";
 }
 function perbaruiSemuaTombolTema(){
   $$(".tombol-tema").forEach(perbaruiTombolTema);
@@ -141,8 +156,11 @@ function perbaruiSemuaTombolTema(){
 function perbaruiTombolTema(tombol){
   if(!tombol)return;
   const malam=document.documentElement.dataset.tema==="malam";
-  tombol.textContent=malam?"Mode terang":"Mode malam";
-  tombol.setAttribute("aria-label",malam?"Ganti ke tema terang":"Ganti ke tema malam");
+  tombol.innerHTML=malam
+    ?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>'
+    :'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg>';
+  tombol.setAttribute("aria-label",malam?"Ganti ke tema siang":"Ganti ke tema malam");
+  tombol.title=malam?"Ganti ke tema siang":"Ganti ke tema malam";
   tombol.onclick=()=>{
     const tema=document.documentElement.dataset.tema==="malam"?"terang":"malam";
     document.documentElement.dataset.tema=tema;localStorage.setItem("donorin.tema",tema);

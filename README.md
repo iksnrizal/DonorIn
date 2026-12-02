@@ -79,4 +79,4 @@ Hak akses diperiksa server untuk setiap API; menyembunyikan tab pada antarmuka b
 
 ## Tema antarmuka
 
-Mode terang atau malam dapat dipilih melalui tombol tema di layar masuk maupun navigasi. Pilihan pengguna disimpan di browser; tanpa pilihan tersimpan, tema mengikuti pengaturan sistem.
+Mode siang atau malam dapat dipilih melalui ikon tema di layar masuk maupun navigasi. Pilihan pengguna disimpan di browser; tema awal selalu mode siang.
