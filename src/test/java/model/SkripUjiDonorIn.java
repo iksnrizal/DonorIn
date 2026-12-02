@@ -48,6 +48,34 @@ class SkripUjiDonorIn {
         assertEquals("DNR-0001",p.getId());
         assertEquals(GolonganDarah.O_POSITIF,p.getGolonganDarah());
     }
+    @Test void skemaLamaDitambahKolomLokasiDonor() throws Exception {
+        Path berkasLama=Files.createTempFile("donorin-skema-lama-",".db");
+        try{
+            try(java.sql.Connection koneksi=java.sql.DriverManager.getConnection("jdbc:sqlite:"+berkasLama);
+                java.sql.Statement perintah=koneksi.createStatement()){
+                perintah.execute("""
+                    CREATE TABLE pendonor (
+                      id_pendonor TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
+                      tanggal_lahir TEXT NOT NULL, golongan_darah TEXT NOT NULL, berat_kg REAL NOT NULL,
+                      tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
+                      alamat TEXT NOT NULL, tanggal_jadwal TEXT, hash_kata_sandi TEXT
+                    )
+                """);
+            }
+            new PengelolaDatabase(berkasLama.toString()).buatSkema();
+            try(java.sql.Connection koneksi=java.sql.DriverManager.getConnection("jdbc:sqlite:"+berkasLama);
+                java.sql.Statement perintah=koneksi.createStatement();
+                java.sql.ResultSet kolom=perintah.executeQuery("PRAGMA table_info(pendonor)")){
+                boolean ditemukan=false;
+                while(kolom.next())if(kolom.getString("name").equals("id_rumah_sakit"))ditemukan=true;
+                assertTrue(ditemukan);
+            }
+        }finally{Files.deleteIfExists(berkasLama);}
+    }
+    @Test void usiaSebelumUlangTahunTetapBenarPadaTahunKabisat() {
+        Pendonor p=new Pendonor("DNR-LEAP","Sari Pertiwi","081234567890",LocalDate.of(2001,3,1),GolonganDarah.A_POSITIF,55,"Bandung");
+        assertEquals(22,p.getUsia(LocalDate.of(2024,2,29)));
+    }
     @Test void registrasiDataTidakValid() {
         assertThrows(IllegalArgumentException.class,()->new Pendonor("DNR-X","A","081234567890",LocalDate.of(2000,1,1),null,50,"Alamat"));
         assertThrows(IllegalArgumentException.class,()->pendonorLayak().setBeratKg(-1));
@@ -125,5 +153,69 @@ class SkripUjiDonorIn {
         distribusi.ajukanPermintaan(p);
         assertThrows(StokTidakCukupException.class,()->distribusi.prosesBerikutnya(new Admin("STF-1","Admin","081234567890",LocalDate.of(1990,1,1))));
         assertEquals(0,p.getJumlahTerpenuhi());
+    }
+    @Test void permintaanTerpenuhiDihapusDariAntreanSetelahCommit() throws Exception {
+        buatSesiReferensi("SES-DISTRIBUSI");
+        RumahSakit rumah=new RumahSakit("HSP-1","RS","Alamat","022");
+        RumahSakitRepository rumahRepository=new RumahSakitRepository(database);rumahRepository.save(rumah);
+        PermintaanDarahRepository permintaanRepository=new PermintaanDarahRepository(database,rumahRepository);
+        ProdukDarahRepository produkRepository=new ProdukDarahRepository(database);
+        produkRepository.save(new SelDarahMerahPekat("BAG-1",GolonganDarah.A_POSITIF,LocalDate.now(),450,StatusKantong.TERSEDIA,"SES-DISTRIBUSI"));
+        PermintaanDarah permintaan=new PermintaanDarah("REQ-1",rumah,GolonganDarah.A_POSITIF,JenisProduk.PRC,1,PrioritasPermintaan.BIASA,LocalDateTime.now(),"");
+        permintaanRepository.save(permintaan);
+        DistribusiService distribusi=new DistribusiService(database,permintaanRepository,produkRepository);
+
+        PermintaanDarah hasil=distribusi.prosesBerikutnya(new Admin("STF-0001","Admin","081234567891",LocalDate.of(1990,1,1)));
+
+        assertEquals(StatusPermintaan.TERPENUHI,hasil.getStatus());
+        assertTrue(distribusi.getAntrean().isEmpty());
+        assertEquals(StatusPermintaan.TERPENUHI,permintaanRepository.findById("REQ-1").orElseThrow().getStatus());
+    }
+    @Test void kegagalanMenyimpanProdukMembatalkanSeluruhTransaksiDonasi() throws Exception {
+        buatSesiReferensi("SES-REF");
+        try(java.sql.Connection koneksi=database.getConnection();java.sql.Statement perintah=koneksi.createStatement()){
+            perintah.execute("CREATE TRIGGER gagal_masukkan_produk BEFORE INSERT ON produk_darah BEGIN SELECT RAISE(ABORT, 'simulasi kegagalan'); END");
+        }
+        PendonorRepository pendonorRepository=new PendonorRepository(database);
+        StafRepository stafRepository=new StafRepository(database);
+        ProdukDarahRepository produkRepository=new ProdukDarahRepository(database);
+        SesiDonasiRepository sesiRepository=new SesiDonasiRepository(database);
+        PetugasDonor petugas=(PetugasDonor)stafRepository.findById("STF-0001").orElseThrow();
+        DonasiService donasi=new DonasiService(database,pendonorRepository,produkRepository,sesiRepository,new SkriningService());
+
+        assertThrows(IllegalStateException.class,()->donasi.catatDonasi("DNR-0001",skriningLayak(),petugas));
+        assertEquals(0,hitung("SELECT COUNT(*) FROM sesi_donasi WHERE id_sesi<>'SES-REF'"));
+        assertEquals(0,hitung("SELECT COUNT(*) FROM skrining_kesehatan"));
+        assertEquals(0,hitung("SELECT COUNT(*) FROM produk_darah"));
+        Pendonor tetap=pendonorRepository.findById("DNR-0001").orElseThrow();
+        assertNull(tetap.getTanggalDonorTerakhir());
+        assertEquals(0,tetap.getJumlahDonor());
+    }
+    @Test void donasiBerhasilMenyimpanSesiSkriningStokDanRiwayatPendonor() throws Exception {
+        buatSesiReferensi("SES-REF");
+        PendonorRepository pendonorRepository=new PendonorRepository(database);
+        StafRepository stafRepository=new StafRepository(database);
+        ProdukDarahRepository produkRepository=new ProdukDarahRepository(database);
+        SesiDonasiRepository sesiRepository=new SesiDonasiRepository(database);
+        PetugasDonor petugas=(PetugasDonor)stafRepository.findById("STF-0001").orElseThrow();
+        DonasiService donasi=new DonasiService(database,pendonorRepository,produkRepository,sesiRepository,new SkriningService());
+
+        SesiDonasi hasil=donasi.catatDonasi("DNR-0001",skriningLayak(),petugas);
+
+        assertEquals(1,hitung("SELECT COUNT(*) FROM sesi_donasi WHERE id_sesi='"+hasil.getIdSesi()+"'"));
+        assertEquals(1,hitung("SELECT COUNT(*) FROM skrining_kesehatan WHERE id_sesi='"+hasil.getIdSesi()+"' AND id_skrining='SCR-0001'"));
+        assertEquals(2,hitung("SELECT COUNT(*) FROM produk_darah WHERE id_sesi='"+hasil.getIdSesi()+"'"));
+        SesiDonasi sesiTerbaca=sesiRepository.findById(hasil.getIdSesi()).orElseThrow();
+        assertEquals("DNR-0001",sesiTerbaca.getPendonor().getId());
+        assertEquals("SCR-0001",sesiTerbaca.getSkrining().getIdSkrining());
+        assertNull(sesiRepository.findById("SES-REF").orElseThrow().getSkrining());
+        Pendonor tersimpan=pendonorRepository.findById("DNR-0001").orElseThrow();
+        assertEquals(LocalDate.now(),tersimpan.getTanggalDonorTerakhir());
+        assertEquals(1,tersimpan.getJumlahDonor());
+    }
+    private long hitung(String kueri)throws Exception{
+        try(java.sql.Connection koneksi=database.getConnection();java.sql.Statement perintah=koneksi.createStatement();java.sql.ResultSet hasil=perintah.executeQuery(kueri)){
+            hasil.next();return hasil.getLong(1);
+        }
     }
 }

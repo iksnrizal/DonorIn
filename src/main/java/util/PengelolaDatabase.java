@@ -47,6 +47,9 @@ public final class PengelolaDatabase {
                   id_rumah_sakit TEXT PRIMARY KEY, nama TEXT NOT NULL, alamat TEXT NOT NULL, telepon TEXT NOT NULL
                 )
             """);
+            if(!kolomAda(statement,"pendonor","id_rumah_sakit")){
+                statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)");
+            }
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS sesi_donasi (
                   id_sesi TEXT PRIMARY KEY, id_pendonor TEXT NOT NULL, id_petugas TEXT NOT NULL,
@@ -92,6 +95,13 @@ public final class PengelolaDatabase {
             """);
         } catch (SQLException e) {
             throw new IllegalStateException("Gagal membuat skema SQLite: " + e.getMessage(), e);
+        }
+    }
+
+    private boolean kolomAda(Statement statement,String tabel,String kolom)throws SQLException{
+        try(var hasil=statement.executeQuery("PRAGMA table_info("+tabel+")")){
+            while(hasil.next())if(kolom.equals(hasil.getString("name")))return true;
+            return false;
         }
     }
 }

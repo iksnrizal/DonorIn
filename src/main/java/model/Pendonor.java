@@ -12,6 +12,7 @@ public class Pendonor extends Orang {
     private int jumlahDonor;
     private String alamat;
     private LocalDate tanggalJadwal;
+    private String idRumahSakit;
 
     public Pendonor(String id, String nama, String telepon, LocalDate tanggalLahir,
                     GolonganDarah golonganDarah, double beratKg, String alamat) {
@@ -47,6 +48,8 @@ public class Pendonor extends Orang {
     public void setTanggalJadwal(LocalDate tanggalJadwal) {
         this.tanggalJadwal = tanggalJadwal;
     }
+    public String getIdRumahSakit() { return idRumahSakit; }
+    public void setIdRumahSakit(String idRumahSakit) { this.idRumahSakit = idRumahSakit; }
     public boolean isIntervalTerpenuhi(LocalDate hariIni) {
         if (tanggalDonorTerakhir == null) return true;
         return ChronoUnit.DAYS.between(tanggalDonorTerakhir, hariIni) >= 56;

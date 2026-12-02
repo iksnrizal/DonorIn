@@ -2,6 +2,10 @@ package util;
 
 import model.*;
 import repository.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Random;
 
@@ -13,7 +17,10 @@ public final class SeedData {
         RumahSakitRepository rumah=new RumahSakitRepository(database);
         StafRepository staf=new StafRepository(database);
         ProdukDarahRepository produk=new ProdukDarahRepository(database);
-        if(!pendonor.findAll().isEmpty()) return;
+        if(!pendonor.findAll().isEmpty()){
+            sinkronkanId(database);
+            return;
+        }
         Admin admin=new Admin("STF-0001","Admin Utama","081200000001",LocalDate.of(1985,4,12));admin.setHashKataSandi(PenghashSandi.buatHash("admin123"));staf.save(admin);
         PetugasDonor pet=new PetugasDonor("STF-0002","Petugas Donor","081200000002",LocalDate.of(1992,8,20));pet.setHashKataSandi(PenghashSandi.buatHash("petugas123"));staf.save(pet);
         Pendonor akun=new Pendonor("DNR-0001","Pendonor Demo","081200000003",LocalDate.of(1998,5,10),GolonganDarah.O_POSITIF,60,"Bandung");akun.setHashKataSandi(PenghashSandi.buatHash("pendonor123"));pendonor.save(akun);
@@ -45,6 +52,34 @@ public final class SeedData {
                 }
             }
         }
-        PembuatId.sinkronkan("DNR",15);PembuatId.sinkronkan("STF",3);PembuatId.sinkronkan("HSP",4);PembuatId.sinkronkan("BAG",nomor-1);PembuatId.sinkronkan("SES",1);
+        sinkronkanId(database);
+    }
+
+    private static void sinkronkanId(PengelolaDatabase database){
+        PembuatId.sinkronkan("DNR",nomorTerbesar(database,"pendonor","id_pendonor","DNR"));
+        PembuatId.sinkronkan("STF",nomorTerbesar(database,"staf","id_staf","STF"));
+        PembuatId.sinkronkan("HSP",nomorTerbesar(database,"rumah_sakit","id_rumah_sakit","HSP"));
+        PembuatId.sinkronkan("SES",nomorTerbesar(database,"sesi_donasi","id_sesi","SES"));
+        PembuatId.sinkronkan("SCR",nomorTerbesar(database,"skrining_kesehatan","id_skrining","SCR"));
+        PembuatId.sinkronkan("BAG",nomorTerbesar(database,"produk_darah","id_kantong","BAG"));
+        PembuatId.sinkronkan("REQ",nomorTerbesar(database,"permintaan_darah","id_permintaan","REQ"));
+        PembuatId.sinkronkan("DST",nomorTerbesar(database,"catatan_distribusi","id_catatan","DST"));
+    }
+
+    private static int nomorTerbesar(PengelolaDatabase database,String tabel,String kolom,String awalan){
+        int terbesar=0;
+        String sql="SELECT "+kolom+" FROM "+tabel+" WHERE "+kolom+" LIKE ?";
+        try(Connection koneksi=database.getConnection();PreparedStatement pernyataan=koneksi.prepareStatement(sql)){
+            pernyataan.setString(1,awalan+"-%");
+            try(ResultSet hasil=pernyataan.executeQuery()){
+                while(hasil.next()){
+                    String id=hasil.getString(1);
+                    terbesar=Math.max(terbesar,Integer.parseInt(id.substring(awalan.length()+1)));
+                }
+            }
+        }catch(SQLException|NumberFormatException e){
+            throw new IllegalStateException("Gagal menyinkronkan nomor ID "+awalan,e);
+        }
+        return terbesar;
     }
 }

@@ -18,7 +18,7 @@ public class DonasiService {
     public DonasiService(PengelolaDatabase database,PendonorRepository pendonorRepository,ProdukDarahRepository produkRepository,SesiDonasiRepository sesiRepository,SkriningService skriningService){
         this.database=database;this.pendonorRepository=pendonorRepository;this.produkRepository=produkRepository;this.sesiRepository=sesiRepository;this.skriningService=skriningService;
     }
-    public SesiDonasi catatDonasi(String idPendonor,SkriningKesehatan skrining,PetugasDonor petugas) throws PendonorTidakLayakException,DataTidakValidException{
+    public synchronized SesiDonasi catatDonasi(String idPendonor,SkriningKesehatan skrining,PetugasDonor petugas) throws PendonorTidakLayakException,DataTidakValidException{
         Pendonor pendonor=pendonorRepository.findById(idPendonor).orElseThrow(()->new DataTidakValidException("idPendonor"));
         LocalDate hariIni=LocalDate.now();
         skriningService.evaluasi(pendonor,skrining,hariIni);
@@ -26,11 +26,7 @@ public class DonasiService {
         try{
             c=database.getConnection();c.setAutoCommit(false);
             String idSesi=PembuatId.buat("SES");SesiDonasi sesi=new SesiDonasi(idSesi,hariIni,pendonor,petugas,skrining);
-            sesiRepository.save(sesi);
-            String idSkrining=PembuatId.buat("SCR");
-            try(PreparedStatement ps=c.prepareStatement("UPDATE skrining_kesehatan SET id_skrining=? WHERE id_sesi=?")){
-                ps.setString(1,idSkrining);ps.setString(2,idSesi);ps.executeUpdate();
-            }
+            sesiRepository.simpanDalamTransaksi(c,sesi);
             String idPrc=PembuatId.buat("BAG");
             String idFfp=PembuatId.buat("BAG");
             ProdukDarah prc=new SelDarahMerahPekat(idPrc,pendonor.getGolonganDarah(),hariIni,450,StatusKantong.TERSEDIA,idSesi);
@@ -40,13 +36,21 @@ public class DonasiService {
                 ps.executeBatch();
             }
             try(PreparedStatement ps=c.prepareStatement("UPDATE pendonor SET tanggal_donor_terakhir=?,jumlah_donor=? WHERE id_pendonor=?")){
-                pendonor.catatDonasi(hariIni);ps.setString(1,hariIni.toString());ps.setInt(2,pendonor.getJumlahDonor());ps.setString(3,idPendonor);ps.executeUpdate();
+                ps.setString(1,hariIni.toString());ps.setInt(2,pendonor.getJumlahDonor()+1);ps.setString(3,idPendonor);
+                if(ps.executeUpdate()!=1)throw new SQLException("Data pendonor tidak ditemukan saat menyimpan donasi");
             }
-            c.commit();return sesi;
-        }catch(SQLException|IllegalArgumentException e){
-            if(c!=null)try{c.rollback();}catch(SQLException ignore){}
-            if(e instanceof IllegalArgumentException ia)throw new DataTidakValidException(ia.getMessage());
-            throw new DataTidakValidException("data donasi");
+            c.commit();
+            pendonor.catatDonasi(hariIni);
+            return sesi;
+        }catch(IllegalArgumentException e){
+            batalkanTransaksi(c,e);
+            throw new DataTidakValidException(e.getMessage());
+        }catch(SQLException e){
+            batalkanTransaksi(c,e);
+            throw new IllegalStateException("Gagal menyimpan donasi",e);
         }finally{if(c!=null)try{c.close();}catch(SQLException ignore){}}
+    }
+    private void batalkanTransaksi(Connection c,Exception sebab){
+        if(c!=null)try{c.rollback();}catch(SQLException kegagalanRollback){sebab.addSuppressed(kegagalanRollback);}
     }
 }

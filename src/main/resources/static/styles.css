@@ -19,7 +19,7 @@
 .login-kartu>.tombol-tema{position:absolute;top:18px;right:18px}
 .identitas{color:var(--teks-sekunder);font-size:13px;white-space:nowrap}
 @media(max-width:1000px){.identitas{display:none}}
-.tab-atas{height:auto;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px 18px}
+.tab-atas{height:auto;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px 18px;background:var(--putih);border:1px solid var(--garis);box-shadow:0 4px 14px rgba(31,41,51,.10)}
 .nav-kepala{display:flex;justify-content:space-between;align-items:center;gap:20px;min-width:0}
 .tab-atas .merek{margin:0;flex:0 0 auto}
 .nav-aksi{display:flex;align-items:center;gap:10px;min-width:0}
@@ -47,3 +47,47 @@
   .tab-daftar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:auto}
   .tab-tombol{min-height:44px;padding:8px 10px;white-space:normal;line-height:1.2}
 }
+.pemilih-tanggal{position:relative}
+.masukan-tanggal{display:flex;align-items:stretch}
+.masukan-tanggal input[data-tanggal-tampilan]{padding-right:52px;cursor:pointer}
+.tombol-kalender{position:absolute;right:4px;top:4px;width:40px;height:36px;display:grid;place-items:center;border:0;border-radius:9px;background:transparent;color:var(--warna-utama-gelap)}
+.tombol-kalender:hover{background:var(--warna-utama-lembut)}
+.tombol-kalender svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kalender{position:absolute;top:calc(100% + 7px);left:0;z-index:30;width:min(330px,calc(100vw - 48px));padding:14px;border:1px solid var(--garis);border-radius:16px;background:var(--putih);box-shadow:0 12px 32px rgba(31,41,51,.18)}
+.kalender[hidden]{display:none}
+.kalender-kepala{display:grid;grid-template-columns:38px minmax(0,1fr) 76px 38px;gap:6px;align-items:center;margin-bottom:12px}
+.kalender-kepala button{height:38px;border:1px solid var(--garis);border-radius:10px;background:var(--putih);color:var(--teks);font-size:22px;line-height:1}
+.kalender-kepala select{min-width:0;height:38px;padding:0 7px;border:1px solid var(--garis);border-radius:10px;background:var(--putih);color:var(--teks);text-transform:capitalize}
+.kalender-hari,.kalender-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.kalender-hari{margin-bottom:5px;color:var(--teks-sekunder);font-size:12px;font-weight:700}
+.kalender-grid button,.kalender-grid .hari-kosong{min-width:0;height:36px}
+.kalender-grid button{border:1px solid transparent;border-radius:10px;background:transparent;color:var(--teks)}
+.kalender-grid button:hover:not(:disabled){background:var(--warna-utama-lembut);color:var(--warna-utama-gelap)}
+.kalender-grid button:disabled{cursor:not-allowed;color:var(--teks-sekunder);opacity:.38}
+.kalender-grid .tanggal-hari-ini{border-color:var(--warna-utama);font-weight:700}
+.kalender-grid .tanggal-dipilih{background:var(--warna-utama-gelap);color:#fff;font-weight:700}
+[data-tema="malam"] .kalender-kepala button,[data-tema="malam"] .kalender-kepala select{background:#23262B}
+@media(max-width:600px){.kalender{width:min(330px,calc(100vw - 40px));padding:12px}.kalender-kepala{grid-template-columns:34px minmax(0,1fr) 68px 34px;gap:4px}.kalender-kepala button,.kalender-kepala select{height:36px}}
+.filter-stok{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tabel tr[hidden],#stokKosong[hidden]{display:none!important}
+@media(max-width:800px){.filter-stok{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.filter-stok{grid-template-columns:1fr}}
+.ringkasan-jadwal{margin:0 0 16px;padding:14px;border:1px solid var(--garis);border-radius:14px;background:var(--putih);color:var(--teks)}
+.ringkasan-jadwal address{margin:8px 0;font-style:normal}
+.tautan-peta{display:inline-block;margin-top:4px;color:var(--warna-utama-gelap);font-weight:700}
+[data-tema="malam"] .tautan-peta{color:#FF9999}
+select,option{color:var(--teks)}
+option{background-color:var(--putih)}
+.grid-penuh{grid-template-columns:minmax(0,1fr)}
+.panduan-donor{margin-top:16px}
+.panduan-donor[hidden]{display:none}
+.langkah-donor{list-style:none;padding:0;margin:16px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.langkah-donor li{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--garis);border-radius:14px;background:var(--putih)}
+.nomor-langkah{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:50%;background:rgba(255,51,51,.12);color:var(--warna-utama-gelap);font-weight:800}
+.langkah-donor h3{margin:2px 0 6px;font-size:16px}
+.langkah-donor p{margin:0;color:var(--teks-sekunder);line-height:1.5}
+[data-tema="malam"] .nomor-langkah{color:#FF9999}
+@media(max-width:600px){.langkah-donor{grid-template-columns:1fr}}
+/* Reduce repaints in the embedded desktop WebView. */
+.blob{display:none}
+.kaca,.kartu,.modal,.toast{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 4px 14px rgba(31,41,51,.08)}

@@ -17,13 +17,13 @@ public class PendonorRepository implements Repository<Pendonor> {
     public Pendonor save(Pendonor p) {
         String sql = """
             INSERT INTO pendonor(id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,berat_kg,
-              tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,hash_kata_sandi)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+              tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,hash_kata_sandi,id_rumah_sakit)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id_pendonor) DO UPDATE SET nama=excluded.nama,telepon=excluded.telepon,
               tanggal_lahir=excluded.tanggal_lahir,golongan_darah=excluded.golongan_darah,
               berat_kg=excluded.berat_kg,tanggal_donor_terakhir=excluded.tanggal_donor_terakhir,
               jumlah_donor=excluded.jumlah_donor,alamat=excluded.alamat,tanggal_jadwal=excluded.tanggal_jadwal,
-              hash_kata_sandi=excluded.hash_kata_sandi
+              hash_kata_sandi=excluded.hash_kata_sandi,id_rumah_sakit=excluded.id_rumah_sakit
         """;
         try (Connection c = database.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1,p.getId()); ps.setString(2,p.getNama()); ps.setString(3,p.getTelepon());
@@ -32,7 +32,7 @@ public class PendonorRepository implements Repository<Pendonor> {
             ps.setString(7,p.getTanggalDonorTerakhir()==null?null:p.getTanggalDonorTerakhir().toString());
             ps.setInt(8,p.getJumlahDonor()); ps.setString(9,p.getAlamat());
             ps.setString(10,p.getTanggalJadwal()==null?null:p.getTanggalJadwal().toString());
-            ps.setString(11,p.getHashKataSandi()); ps.executeUpdate();
+            ps.setString(11,p.getHashKataSandi());ps.setString(12,p.getIdRumahSakit());ps.executeUpdate();
             return p;
         } catch (SQLException e) { throw new IllegalStateException("Gagal menyimpan pendonor", e); }
     }
@@ -61,6 +61,7 @@ public class PendonorRepository implements Repository<Pendonor> {
         String terakhir=rs.getString("tanggal_donor_terakhir"); if(terakhir!=null)p.setTanggalDonorTerakhir(LocalDate.parse(terakhir));
         p.setJumlahDonor(rs.getInt("jumlah_donor"));
         String jadwal=rs.getString("tanggal_jadwal"); if(jadwal!=null)p.setTanggalJadwal(LocalDate.parse(jadwal));
+        p.setIdRumahSakit(rs.getString("id_rumah_sakit"));
         p.setHashKataSandi(rs.getString("hash_kata_sandi"));
         return p;
     }

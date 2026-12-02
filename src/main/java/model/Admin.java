@@ -10,7 +10,7 @@ public class Admin extends Orang {
     }
     public String getPeran() { return "ADMIN"; }
     public List<String> getMenuAkses() {
-        return List.of("Dashboard", "Data Pendonor", "Screening dan Donasi", "Stok Darah",
+        return List.of("Dasbor", "Data Pendonor", "Skrining dan Donasi", "Stok Darah",
                 "Permintaan Rumah Sakit", "Distribusi", "Riwayat/Laporan");
     }
 }

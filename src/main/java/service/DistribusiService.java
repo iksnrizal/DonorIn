@@ -21,13 +21,13 @@ public class DistribusiService {
         this.database=database;this.permintaanRepository=permintaanRepository;this.produkRepository=produkRepository;
         bangunAntrean();
     }
-    public void bangunAntrean(){
+    public synchronized void bangunAntrean(){
         antrean.clear();
         for(PermintaanDarah r:permintaanRepository.findAll())if(r.getStatus()!=StatusPermintaan.TERPENUHI&&r.getStatus()!=StatusPermintaan.DITOLAK)antrean.add(r);
     }
-    public void ajukanPermintaan(PermintaanDarah permintaan){permintaanRepository.save(permintaan);antrean.offer(permintaan);}
-    public PriorityQueue<PermintaanDarah> getAntrean(){return antrean;}
-    public PermintaanDarah prosesBerikutnya(Admin admin) throws StokTidakCukupException{
+    public synchronized void ajukanPermintaan(PermintaanDarah permintaan){permintaanRepository.save(permintaan);if(antrean.stream().noneMatch(r->r.getIdPermintaan().equals(permintaan.getIdPermintaan())))antrean.offer(permintaan);}
+    public synchronized PriorityQueue<PermintaanDarah> getAntrean(){return new PriorityQueue<>(antrean);}
+    public synchronized PermintaanDarah prosesBerikutnya(Admin admin) throws StokTidakCukupException{
         PermintaanDarah r=antrean.peek();
         if(r==null)throw new StokTidakCukupException(GolonganDarah.O_POSITIF,0);
         Connection c=null;
@@ -48,21 +48,25 @@ public class DistribusiService {
             for(int i=0;i<dialokasikan;i++){
                 ProdukDarah p=kandidat.get(i);
                 p.setStatus(StatusKantong.TERDISTRIBUSI);
-                try(PreparedStatement ps=c.prepareStatement("UPDATE produk_darah SET status=? WHERE id_kantong=?")){
-                    ps.setString(1,StatusKantong.TERDISTRIBUSI.name());ps.setString(2,p.getIdKantong());ps.executeUpdate();
+                try(PreparedStatement ps=c.prepareStatement("UPDATE produk_darah SET status=? WHERE id_kantong=? AND status=?")){
+                    ps.setString(1,StatusKantong.TERDISTRIBUSI.name());ps.setString(2,p.getIdKantong());ps.setString(3,StatusKantong.TERSEDIA.name());
+                    if(ps.executeUpdate()!=1)throw new SQLException("Kantong tidak lagi tersedia: "+p.getIdKantong());
                 }
                 String idCatatan=PembuatId.buat("DST");
                 try(PreparedStatement ps=c.prepareStatement("INSERT INTO catatan_distribusi(id_catatan,id_permintaan,id_kantong,diproses_oleh,waktu_distribusi) VALUES(?,?,?,?,?)")){
                     ps.setString(1,idCatatan);ps.setString(2,r.getIdPermintaan());ps.setString(3,p.getIdKantong());ps.setString(4,admin.getId());ps.setString(5,LocalDateTime.now().toString());ps.executeUpdate();
                 }
             }
-            r.tambahTerpenuhi(dialokasikan);
+            int jumlahTerpenuhiBaru=r.getJumlahTerpenuhi()+dialokasikan;
+            StatusPermintaan statusBaru=jumlahTerpenuhiBaru>=r.getJumlah()?StatusPermintaan.TERPENUHI:StatusPermintaan.SEBAGIAN;
             try(PreparedStatement ps=c.prepareStatement("UPDATE permintaan_darah SET jumlah_terpenuhi=?,status=? WHERE id_permintaan=?")){
-                ps.setInt(1,r.getJumlahTerpenuhi());ps.setString(2,r.getStatus().name());ps.setString(3,r.getIdPermintaan());ps.executeUpdate();
+                ps.setInt(1,jumlahTerpenuhiBaru);ps.setString(2,statusBaru.name());ps.setString(3,r.getIdPermintaan());
+                if(ps.executeUpdate()!=1)throw new SQLException("Permintaan tidak ditemukan: "+r.getIdPermintaan());
             }
             c.commit();
-            if(r.getStatus()==StatusPermintaan.TERPENUHI)antrean.poll();
-            else antrean.remove(r);antrean.offer(r);
+            r.tambahTerpenuhi(dialokasikan);
+            antrean.remove(r);
+            if(r.getStatus()!=StatusPermintaan.TERPENUHI)antrean.offer(r);
             return r;
         }catch(StokTidakCukupException|SQLException e){
             if(c!=null)try{c.rollback();}catch(SQLException ignore){}

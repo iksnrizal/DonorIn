@@ -1,0 +1,6 @@
+target/
+donorin.db
+donorin.db-shm
+donorin.db-wal
+*.log
+.DS_Store

@@ -1,82 +1,114 @@
-# DonorIn
+<div align="center">
+  <img src="src/main/resources/static/ikon.svg" alt="Logo DonorIn" width="92">
+  <h1>DonorIn</h1>
+  <p>Aplikasi desktop untuk mendukung pengelolaan donor dan distribusi darah.</p>
 
-DonorIn adalah sistem desktop/web lokal untuk manajemen donor dan distribusi darah. Aplikasi menggunakan Java 25, Maven, SQLite, JDK HTTP Server, dan antarmuka HTML/CSS/JavaScript vanilla.
+  <a href="https://openjdk.org/"><img src="https://img.shields.io/badge/Java-25-red?logo=openjdk&logoColor=white" alt="Java 25"></a>
+  <a href="https://maven.apache.org/wrapper/"><img src="https://img.shields.io/badge/Maven_Wrapper-3.9.15-C71A36?logo=apachemaven&logoColor=white" alt="Maven Wrapper 3.9.15"></a>
+  <a href="https://openjfx.io/"><img src="https://img.shields.io/badge/UI-JavaFX-5382A1?logo=java&logoColor=white" alt="JavaFX"></a>
+  <a href="https://sqlite.org/"><img src="https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite"></a>
+</div>
 
-## Menjalankan
+## Tentang DonorIn
+
+DonorIn membantu petugas mengelola pendonor, skrining kesehatan, pencatatan donasi, stok produk darah, permintaan darah dari rumah sakit, dan distribusi. Pendonor dapat mengajukan jadwal serta melihat panduan tahap donor.
+
+Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, dan JavaScript yang ditampilkan di dalam WebView; server HTTP lokal menyediakan API dan dapat diakses dari perangkat lain dalam jaringan yang sama.
+
+## Fitur utama
+
+| Area | Kemampuan |
+|---|---|
+| Pendonor | Profil, pengajuan jadwal donor di DonorIn, panduan donor, dan riwayat donasi |
+| Skrining dan donasi | Evaluasi kelayakan kesehatan serta pencatatan sesi dan produk darah |
+| Stok | Rekap PRC/FFP per golongan darah, pencarian, filter, peringatan kedaluwarsa, dan ekspor CSV |
+| Permintaan rumah sakit | Pengajuan permintaan, prioritas, dan pemantauan antrean |
+| Distribusi | Pemrosesan permintaan berdasarkan antrean dan ketersediaan stok |
+| Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
+| Tampilan | Tema siang/malam dan layout responsif untuk layar kecil |
+
+## Persyaratan
+
+- JDK 25 (bukan hanya JRE).
+- Koneksi internet saat build pertama untuk mengunduh Maven dan dependensi.
+- Maven tidak perlu dipasang manual; proyek menyediakan Maven Wrapper.
+
+## Build dan jalankan
+
+Linux/macOS:
 
 ```bash
-mvn package
+./mvnw clean package
 java -jar target/donorin.jar
 ```
 
-Server mendengarkan `0.0.0.0:8080`. Port dapat diubah:
+Windows:
 
-```bash
-java -jar target/donorin.jar --port 9090
+```bat
+mvnw.cmd clean package
+java -jar target\donorin.jar
 ```
 
-Server otomatis membuka satu tab browser setiap kali proses aplikasi dimulai. Untuk menjalankan server tanpa membuka tab:
+Untuk menjalankan langsung dari sumber saat pengembangan:
 
 ```bash
-java -jar target/donorin.jar --tanpa-browser
+./mvnw javafx:run
 ```
 
-Server dan antarmuka memang berupa aplikasi web lokal; data tetap disimpan di komputer yang menjalankan server.
+Jendela aplikasi membuka antarmuka DonorIn. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
 
-## Akun demo
+### Akun demo
 
 | Peran | ID | Kata sandi |
 |---|---|---|
-| Admin | STF-0001 | admin123 |
-| Petugas Donor | STF-0002 | petugas123 |
-| Pendonor | DNR-0001 | pendonor123 |
-| Petugas RS | STF-0003 | rs123 |
+| Admin | `STF-0001` | `admin123` |
+| Petugas Donor | `STF-0002` | `petugas123` |
+| Pendonor | `DNR-0001` | `pendonor123` |
+| Petugas RS | `STF-0003` | `rs123` |
 
-## Struktur
+Akun ini untuk pengujian lokal dengan data demo. Jangan gunakan kredensial demo untuk operasional nyata.
 
-- `model`: domain, enum, dan pewarisan BloodProduct
-- `service`: `SkriningService`, `DonasiService`, `StokService`, `DistribusiService`, `AutentikasiService`
-- `repository`: implementasi Repository/DAO SQLite
-- `exception`: empat pengecualian bertipe checked
-- `util`: database, JSON, hash kata sandi, generator ID, seed data
-- `ui`: server HTTP dan handler API
-- `src/main/resources/static`: SPA, CSS, ikon, manifest PWA
+## Data dan privasi
+
+Database SQLite `donorin.db` dibuat di folder kerja saat aplikasi dijalankan. Database dan hasil build di `target/` dikecualikan dari Git agar data lokal dan artefak mesin tidak ikut diunggah. Jangan commit data pribadi atau kredensial.
 
 ## Membuka dari HP
 
-Jalankan aplikasi pada laptop, sambungkan HP ke Wi-Fi yang sama, lalu buka alamat yang dicetak konsol, misalnya `http://192.168.1.10:8080`.
+Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu buka alamat IP dan port yang dicetak aplikasi, misalnya `http://192.168.1.10:8080`. Pemasangan PWA ke layar utama bergantung pada browser; instalasi penuh PWA memerlukan HTTPS.
 
-PWA dapat ditambahkan ke layar utama, tetapi instalasi penuh memerlukan HTTPS.
+## Gambaran teknis
 
-## Endpoint utama
+- `model`: entitas dan aturan domain, termasuk kompatibilitas produk darah.
+- `service`: autentikasi, skrining, donasi, stok, distribusi, dan strategi prioritas.
+- `repository`: akses SQLite melalui pola repository.
+- `ui`: jendela JavaFX, WebView, dan server HTTP/API lokal.
+- `util`: koneksi database, pembacaan/penulisan JSON, hash sandi, generator ID, dan data demo.
+- `src/main/resources/static`: antarmuka, stylesheet, ikon, dan manifest.
 
-- `POST /api/login`
-- `GET /api/session`
-- `GET /api/dashboard`
-- `GET/POST/PUT/DELETE /api/donors`
-- `POST /api/donors/{id}/schedule`
-- `POST /api/screening`
-- `POST /api/donations`
-- `GET /api/stock`
-- `POST /api/stock/discard-expired`
-- `GET /api/stock/export`
-- `GET/POST/PUT/DELETE /api/hospitals`
-- `GET/POST /api/requests`
-- `GET /api/requests/queue`
-- `POST /api/distribution/process`
-- `GET /api/history`
+### Endpoint API utama
 
-## Hak akses per peran
+| Metode | Endpoint | Kegunaan |
+|---|---|---|
+| `POST` | `/api/login` | Masuk |
+| `GET` | `/api/session` | Informasi sesi aktif |
+| `GET` | `/api/dashboard` | Rekap dasbor |
+| `GET`, `POST`, `PUT`, `DELETE` | `/api/donors` | Data pendonor |
+| `POST` | `/api/donors/{id}/schedule` | Mengajukan jadwal donor |
+| `POST` | `/api/screening` | Evaluasi skrining |
+| `POST` | `/api/donations` | Mencatat donasi |
+| `GET` | `/api/stock` | Melihat stok |
+| `POST` | `/api/stock/discard-expired` | Membuang stok kedaluwarsa |
+| `GET` | `/api/stock/export` | Ekspor CSV |
+| `GET`, `POST`, `PUT`, `DELETE` | `/api/hospitals` | Data rumah sakit |
+| `GET`, `POST` | `/api/requests` | Melihat dan mengajukan permintaan |
+| `GET` | `/api/requests/queue` | Antrean permintaan |
+| `POST` | `/api/distribution/process` | Memproses distribusi |
+| `GET` | `/api/history` | Riwayat |
 
-| Peran | Fitur yang dapat digunakan |
-|---|---|
-| Admin | Dashboard, data pendonor, skrining/donasi, stok dan ekspor, data rumah sakit, melihat antrean permintaan, distribusi, seluruh riwayat |
-| Petugas Donor | Dashboard, melihat/menambahkan data pendonor, skrining/donasi, seluruh riwayat |
-| Pendonor | Melihat profil sendiri, mengajukan jadwal donor, melihat riwayat donasi sendiri |
-| Petugas RS | Mengajukan dan melihat permintaan serta antrean rumah sakitnya, melihat riwayat distribusi rumah sakitnya |
+## Anggota Kelompok 11 (D17)
 
-Hak akses diperiksa server untuk setiap API; menyembunyikan tab pada antarmuka bukan satu-satunya lapisan pengaman. Peran sesi diambil kembali dari server saat halaman dimuat ulang.
-
-## Tema antarmuka
-
-Mode siang atau malam dapat dipilih melalui ikon tema di layar masuk maupun navigasi. Pilihan pengguna disimpan di browser; tema awal selalu mode siang.
+| No. | Nama | NPM |
+|---:|---|---:|
+| 1 | Muhammad Mufti Faried | `257006111070` |
+| 2 | Fasha Octa Ramdani | `257006111076` |
+| 3 | Muhammad Ikhsan Alrizal | `257006111086` |

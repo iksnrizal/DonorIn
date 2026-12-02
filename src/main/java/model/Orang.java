@@ -1,6 +1,7 @@
 package model;
 
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.List;
 
 /** Representasi dasar pengguna aplikasi. */
@@ -35,9 +36,7 @@ public abstract class Orang {
     public void setHashKataSandi(String hashKataSandi) { this.hashKataSandi = hashKataSandi; }
     public int getUsia(LocalDate hariIni) {
         if (hariIni == null || tanggalLahir == null) throw new IllegalArgumentException("Tanggal lahir wajib diisi");
-        int usia = hariIni.getYear() - tanggalLahir.getYear();
-        if (hariIni.getDayOfYear() < tanggalLahir.getDayOfYear()) usia--;
-        return usia;
+        return Period.between(tanggalLahir,hariIni).getYears();
     }
     public boolean verifikasiKataSandi(String mentah) {
         return util.PenghashSandi.verifikasi(mentah, hashKataSandi);

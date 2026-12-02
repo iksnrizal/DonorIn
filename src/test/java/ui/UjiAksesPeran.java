@@ -15,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,7 +53,14 @@ class UjiAksesPeran {
 
     @Test void petugasDonorDapatMengelolaDonorTetapiBukanStok() throws Exception {
         String token=masuk("STF-0002","petugas123");
-        assertEquals(200,panggil("GET","/api/dashboard",token,"").statusCode());
+        HttpResponse<String> dasbor=panggil("GET","/api/dashboard",token,"");
+        assertEquals(200,dasbor.statusCode());
+        Map<?,?> isiDasbor=(Map<?,?>)JsonReader.baca(dasbor.body());
+        Map<?,?> rekap=(Map<?,?>)isiDasbor.get("rekap");
+        assertTrue(rekap.containsKey("O_POSITIF"));
+        Map<?,?> stok=(Map<?,?>)rekap.get("O_POSITIF");
+        assertNotNull(stok.get("PRC"));
+        assertNotNull(stok.get("FFP"));
         assertEquals(200,panggil("GET","/api/donors",token,"").statusCode());
         assertEquals(403,panggil("GET","/api/stock",token,"").statusCode());
         assertEquals(403,panggil("POST","/api/distribution/process",token,"{}").statusCode());
@@ -70,6 +78,65 @@ class UjiAksesPeran {
         assertEquals(200,panggil("POST","/api/donors/DNR-0001/schedule",token,"{\"tanggalJadwal\":\"2027-01-15\"}").statusCode());
     }
 
+    @Test void pendonorSelaluBookingKeDonorInTanpaTerikatRumahSakit() throws Exception {
+        String token=masuk("DNR-0001","pendonor123");
+        HttpResponse<String> daftarLokasi=panggil("GET","/api/lokasi-donor",token,"");
+        assertEquals(200,daftarLokasi.statusCode());
+        Map<?,?> isiLokasi=(Map<?,?>)JsonReader.baca(daftarLokasi.body());
+        assertTrue(((java.util.List<?>)isiLokasi.get("lokasiDonor")).isEmpty());
+
+        HttpResponse<String> jadwal=panggil("POST","/api/donors/DNR-0001/schedule",token,
+            "{\"tanggalJadwal\":\"2027-01-15\",\"idRumahSakit\":\"HSP-0001\"}");
+        assertEquals(200,jadwal.statusCode(),jadwal.body());
+        HttpResponse<String> profil=panggil("GET","/api/donors",token,"");
+        Map<?,?> isiProfil=(Map<?,?>)JsonReader.baca(profil.body());
+        Map<?,?> pendonor=(Map<?,?>)((java.util.List<?>)isiProfil.get("pendonor")).get(0);
+        assertEquals("2027-01-15",pendonor.get("tanggalJadwal"));
+        assertNull(pendonor.get("idRumahSakit"));
+    }
+
+    @Test void stokLangsungMenandaiDanMembuangKantongKedaluwarsaTanpaDasbor() throws Exception {
+        String token=masuk("STF-0001","admin123");
+        LocalDate tanggalAmbil=LocalDate.now().minusDays(43);
+        try(java.sql.Connection koneksi=java.sql.DriverManager.getConnection("jdbc:sqlite:"+berkas);
+            java.sql.PreparedStatement pernyataan=koneksi.prepareStatement("""
+                INSERT INTO produk_darah(id_kantong,id_sesi,jenis_produk,golongan_darah,
+                    tanggal_pengambilan,tanggal_kedaluwarsa,volume_ml,status)
+                VALUES(?,?,?,?,?,?,?,?)
+                """)){
+            pernyataan.setString(1,"BAG-KEDALUWARSA");
+            pernyataan.setString(2,"SES-0001");
+            pernyataan.setString(3,"PRC");
+            pernyataan.setString(4,"O_POSITIF");
+            pernyataan.setString(5,tanggalAmbil.toString());
+            pernyataan.setString(6,tanggalAmbil.plusDays(42).toString());
+            pernyataan.setInt(7,450);
+            pernyataan.setString(8,"TERSEDIA");
+            pernyataan.executeUpdate();
+        }
+
+        HttpResponse<String> daftarAwal=panggil("GET","/api/stock",token,"");
+        assertEquals(200,daftarAwal.statusCode());
+        Map<?,?> isiAwal=(Map<?,?>)JsonReader.baca(daftarAwal.body());
+        java.util.List<?> produkAwal=(java.util.List<?>)isiAwal.get("produk");
+        Map<?,?> kantongAwal=(Map<?,?>)produkAwal.stream()
+            .map(Map.class::cast)
+            .filter(produk->"BAG-KEDALUWARSA".equals(produk.get("idKantong")))
+            .findFirst().orElseThrow();
+        assertEquals("KEDALUWARSA",kantongAwal.get("status"));
+
+        HttpResponse<String> dibuang=panggil("POST","/api/stock/discard-expired",token,"{}");
+        assertEquals(200,dibuang.statusCode());
+        assertTrue(dibuang.body().contains("kantong dibuang"));
+        HttpResponse<String> daftarAkhir=panggil("GET","/api/stock",token,"");
+        Map<?,?> isiAkhir=(Map<?,?>)JsonReader.baca(daftarAkhir.body());
+        Map<?,?> kantongAkhir=(Map<?,?>)((java.util.List<?>)isiAkhir.get("produk")).stream()
+            .map(Map.class::cast)
+            .filter(produk->"BAG-KEDALUWARSA".equals(produk.get("idKantong")))
+            .findFirst().orElseThrow();
+        assertEquals("DIBUANG",kantongAkhir.get("status"));
+    }
+
     @Test void petugasRsHanyaMelihatStokPermintaanRumahSakitnyaSendiri() throws Exception {
         String token=masuk("STF-0003","rs123");
         assertEquals(200,panggil("GET","/api/requests",token,"").statusCode());
@@ -77,6 +144,7 @@ class UjiAksesPeran {
         assertEquals(403,panggil("GET","/api/stock",token,"").statusCode());
         assertEquals(403,panggil("GET","/api/donors",token,"").statusCode());
         assertEquals(403,panggil("GET","/api/dashboard",token,"").statusCode());
+        assertEquals(403,panggil("GET","/api/lokasi-donor",token,"").statusCode());
         HttpResponse<String> dibuat=panggil("POST","/api/requests",token,
             "{\"idRumahSakit\":\"HSP-0002\",\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\",\"jumlah\":2,\"prioritas\":\"DARURAT\"}");
         assertEquals(200,dibuat.statusCode(),dibuat.body());

@@ -10,6 +10,6 @@ public class PetugasDonor extends Orang {
     }
     public String getPeran() { return "PETUGAS_DONOR"; }
     public List<String> getMenuAkses() {
-        return List.of("Dashboard", "Data Pendonor", "Screening dan Donasi", "Riwayat/Laporan");
+        return List.of("Dasbor", "Data Pendonor", "Skrining dan Donasi", "Riwayat/Laporan");
     }
 }
