@@ -1,0 +1,52 @@
+package service;
+
+import exception.*;
+import model.*;
+import repository.*;
+import util.PengelolaDatabase;
+import util.PembuatId;
+import java.sql.*;
+import java.time.LocalDate;
+
+/** Layanan pencatatan donasi dalam transaksi. */
+public class DonasiService {
+    private final PengelolaDatabase database;
+    private final PendonorRepository pendonorRepository;
+    private final ProdukDarahRepository produkRepository;
+    private final SesiDonasiRepository sesiRepository;
+    private final SkriningService skriningService;
+    public DonasiService(PengelolaDatabase database,PendonorRepository pendonorRepository,ProdukDarahRepository produkRepository,SesiDonasiRepository sesiRepository,SkriningService skriningService){
+        this.database=database;this.pendonorRepository=pendonorRepository;this.produkRepository=produkRepository;this.sesiRepository=sesiRepository;this.skriningService=skriningService;
+    }
+    public SesiDonasi catatDonasi(String idPendonor,SkriningKesehatan skrining,PetugasDonor petugas) throws PendonorTidakLayakException,DataTidakValidException{
+        Pendonor pendonor=pendonorRepository.findById(idPendonor).orElseThrow(()->new DataTidakValidException("idPendonor"));
+        LocalDate hariIni=LocalDate.now();
+        skriningService.evaluasi(pendonor,skrining,hariIni);
+        Connection c=null;
+        try{
+            c=database.getConnection();c.setAutoCommit(false);
+            String idSesi=PembuatId.buat("SES");SesiDonasi sesi=new SesiDonasi(idSesi,hariIni,pendonor,petugas,skrining);
+            sesiRepository.save(sesi);
+            String idSkrining=PembuatId.buat("SCR");
+            try(PreparedStatement ps=c.prepareStatement("UPDATE skrining_kesehatan SET id_skrining=? WHERE id_sesi=?")){
+                ps.setString(1,idSkrining);ps.setString(2,idSesi);ps.executeUpdate();
+            }
+            String idPrc=PembuatId.buat("BAG");
+            String idFfp=PembuatId.buat("BAG");
+            ProdukDarah prc=new SelDarahMerahPekat(idPrc,pendonor.getGolonganDarah(),hariIni,450,StatusKantong.TERSEDIA,idSesi);
+            ProdukDarah ffp=new Plasma(idFfp,pendonor.getGolonganDarah(),hariIni,250,StatusKantong.TERSEDIA,idSesi);
+            try(PreparedStatement ps=c.prepareStatement("INSERT INTO produk_darah(id_kantong,id_sesi,jenis_produk,golongan_darah,tanggal_pengambilan,tanggal_kedaluwarsa,volume_ml,status) VALUES(?,?,?,?,?,?,?,?)")){
+                for(ProdukDarah p:new ProdukDarah[]{prc,ffp}){ps.setString(1,p.getIdKantong());ps.setString(2,idSesi);ps.setString(3,p.getJenisProduk().name());ps.setString(4,p.getGolonganDarah().name());ps.setString(5,p.getTanggalPengambilan().toString());ps.setString(6,p.getTanggalKedaluwarsa().toString());ps.setInt(7,p.getVolumeMl());ps.setString(8,p.getStatus().name());ps.addBatch();}
+                ps.executeBatch();
+            }
+            try(PreparedStatement ps=c.prepareStatement("UPDATE pendonor SET tanggal_donor_terakhir=?,jumlah_donor=? WHERE id_pendonor=?")){
+                pendonor.catatDonasi(hariIni);ps.setString(1,hariIni.toString());ps.setInt(2,pendonor.getJumlahDonor());ps.setString(3,idPendonor);ps.executeUpdate();
+            }
+            c.commit();return sesi;
+        }catch(SQLException|IllegalArgumentException e){
+            if(c!=null)try{c.rollback();}catch(SQLException ignore){}
+            if(e instanceof IllegalArgumentException ia)throw new DataTidakValidException(ia.getMessage());
+            throw new DataTidakValidException("data donasi");
+        }finally{if(c!=null)try{c.close();}catch(SQLException ignore){}}
+    }
+}

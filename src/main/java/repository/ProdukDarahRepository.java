@@ -1,0 +1,25 @@
+package repository;
+
+import model.*;
+import util.PengelolaDatabase;
+import java.sql.*;
+import java.time.LocalDate;
+import java.util.ArrayList;import java.util.List;import java.util.Optional;
+public class ProdukDarahRepository implements Repository<ProdukDarah>{
+    private final PengelolaDatabase database;
+    public ProdukDarahRepository(PengelolaDatabase database){this.database=database;}
+    public ProdukDarah save(ProdukDarah p){
+        try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("INSERT INTO produk_darah(id_kantong,id_sesi,jenis_produk,golongan_darah,tanggal_pengambilan,tanggal_kedaluwarsa,volume_ml,status) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id_kantong) DO UPDATE SET status=excluded.status,volume_ml=excluded.volume_ml")){
+            ps.setString(1,p.getIdKantong());ps.setString(2,p.getIdSesi());ps.setString(3,p.getJenisProduk().name());ps.setString(4,p.getGolonganDarah().name());ps.setString(5,p.getTanggalPengambilan().toString());ps.setString(6,p.getTanggalKedaluwarsa().toString());ps.setInt(7,p.getVolumeMl());ps.setString(8,p.getStatus().name());ps.executeUpdate();return p;
+        }catch(SQLException e){throw new IllegalStateException("Gagal menyimpan produk darah",e);}
+    }
+    public Optional<ProdukDarah> findById(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM produk_darah WHERE id_kantong=?")){ps.setString(1,id);try(ResultSet rs=ps.executeQuery()){return rs.next()?Optional.of(pemetaan(rs)):Optional.empty();}}catch(SQLException e){throw new IllegalStateException("Gagal mencari produk darah",e);}}
+    public List<ProdukDarah> findAll(){List<ProdukDarah> semua=new ArrayList<>();try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM produk_darah ORDER BY tanggal_kedaluwarsa");ResultSet rs=ps.executeQuery()){while(rs.next())semua.add(pemetaan(rs));}catch(SQLException e){throw new IllegalStateException("Gagal mengambil produk darah",e);}return semua;}
+    public void delete(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("DELETE FROM produk_darah WHERE id_kantong=?")){ps.setString(1,id);ps.executeUpdate();}catch(SQLException e){throw new IllegalStateException("Gagal menghapus produk darah",e);}}
+    private ProdukDarah pemetaan(ResultSet rs)throws SQLException{
+        String id=rs.getString("id_kantong");String sesi=rs.getString("id_sesi");JenisProduk jenis=JenisProduk.valueOf(rs.getString("jenis_produk"));
+        GolonganDarah golongan=GolonganDarah.valueOf(rs.getString("golongan_darah"));LocalDate ambil=LocalDate.parse(rs.getString("tanggal_pengambilan"));
+        int volume=rs.getInt("volume_ml");StatusKantong status=StatusKantong.valueOf(rs.getString("status"));
+        return jenis==JenisProduk.PRC?new SelDarahMerahPekat(id,golongan,ambil,volume,status,sesi):new Plasma(id,golongan,ambil,volume,status,sesi);
+    }
+}

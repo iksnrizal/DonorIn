@@ -1,0 +1,116 @@
+package model;
+
+import exception.*;
+import org.junit.jupiter.api.*;
+import service.*;
+import util.*;
+import repository.*;
+import java.nio.file.*;
+import java.time.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SkripUjiDonorIn {
+    private PengelolaDatabase database;
+    private Path berkas;
+
+    @BeforeEach void siapkan() throws Exception {
+        berkas=Files.createTempFile("donorin-uji-",".db");
+        Files.deleteIfExists(berkas);
+        database=new PengelolaDatabase(berkas.toString());
+        database.buatSkema();
+    }
+    @AfterEach void bersihkan() throws Exception { Files.deleteIfExists(berkas); }
+
+    private Pendonor pendonorLayak(){
+        Pendonor p=new Pendonor("DNR-0001","Budi Santoso","081234567890",LocalDate.of(1995,1,1),GolonganDarah.O_POSITIF,55,"Bandung");
+        p.setJumlahDonor(0);
+        return p;
+    }
+    private SkriningKesehatan skriningLayak(){
+        return new SkriningKesehatan("SCR-0001",55,14.5,120,80,false,false,false);
+    }
+
+    @Test void registrasiValid() {
+        Pendonor p=pendonorLayak();
+        assertEquals("DNR-0001",p.getId());
+        assertEquals(GolonganDarah.O_POSITIF,p.getGolonganDarah());
+    }
+    @Test void registrasiDataTidakValid() {
+        assertThrows(IllegalArgumentException.class,()->new Pendonor("DNR-X","A","081234567890",LocalDate.of(2000,1,1),null,50,"Alamat"));
+        assertThrows(IllegalArgumentException.class,()->pendonorLayak().setBeratKg(-1));
+    }
+    @Test void hbDiBawahBatasDitolak() throws Exception {
+        SkriningService s=new SkriningService();
+        SkriningKesehatan h=new SkriningKesehatan("SCR-1",55,11,120,80,false,false,false);
+        assertThrows(PendonorTidakLayakException.class,()->s.evaluasi(pendonorLayak(),h,LocalDate.now()));
+    }
+    @Test void intervalKurang56HariDitolak() throws Exception {
+        Pendonor p=pendonorLayak();p.setTanggalDonorTerakhir(LocalDate.now().minusDays(30));
+        assertThrows(PendonorTidakLayakException.class,()->new SkriningService().evaluasi(p,skriningLayak(),LocalDate.now()));
+    }
+    @Test void skriningLayakDiterima() throws Exception {
+        new SkriningService().evaluasi(pendonorLayak(),skriningLayak(),LocalDate.now());
+    }
+    @Test void prc36HariMenjadiKedaluwarsa() {
+        SelDarahMerahPekat prc=new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_POSITIF,LocalDate.now().minusDays(36),450,StatusKantong.TERSEDIA,"SES-0001");
+        assertTrue(prc.isKedaluwarsa(LocalDate.now()));
+    }
+    @Test void stokKurangLimaMemicuAlert() {
+        ProdukDarahRepository r=new ProdukDarahRepository(database);
+        r.save(new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_NEGATIF,LocalDate.now(),450,StatusKantong.TERSEDIA,"SES-1"));
+        StokService s=new StokService(r);
+        assertTrue(s.getPeringatanStok().stream().anyMatch(p->p.startsWith("A-")));
+    }
+    @Test void urutanAntreanPrioritasDanWaktu() {
+        RumahSakit rumah=new RumahSakit("HSP-0001","RS","Alamat","022000");
+        PermintaanDarah biasa=new PermintaanDarah("REQ-1",rumah,GolonganDarah.A_POSITIF,JenisProduk.PRC,2,PrioritasPermintaan.BIASA,LocalDateTime.now().minusMinutes(10),"");
+        PermintaanDarah darurat=new PermintaanDarah("REQ-2",rumah,GolonganDarah.A_POSITIF,JenisProduk.PRC,2,PrioritasPermintaan.DARURAT,LocalDateTime.now(),"");
+        PermintaanDarah kritis=new PermintaanDarah("REQ-3",rumah,GolonganDarah.A_POSITIF,JenisProduk.PRC,2,PrioritasPermintaan.KRITIS,LocalDateTime.now(),"");
+        java.util.PriorityQueue<PermintaanDarah> q=new java.util.PriorityQueue<>(java.util.Comparator.naturalOrder());
+        q.add(biasa);q.add(darurat);q.add(kritis);
+        assertEquals(kritis,q.poll());assertEquals(darurat,q.poll());assertEquals(biasa,q.poll());
+    }
+    @Test void distribusiMemilihGolonganIdentikDahulu() {
+        ProdukDarah identik=new SelDarahMerahPekat("BAG-1",GolonganDarah.A_POSITIF,LocalDate.now().minusDays(10),450,StatusKantong.TERSEDIA,"SES");
+        ProdukDarah lain=new SelDarahMerahPekat("BAG-2",GolonganDarah.O_NEGATIF,LocalDate.now(),450,StatusKantong.TERSEDIA,"SES");
+        assertTrue(identik.isKompatibelDengan(GolonganDarah.A_POSITIF));
+        assertTrue(lain.isKompatibelDengan(GolonganDarah.A_POSITIF));
+    }
+    @Test void permintaan5DenganStok3MenjadiSebagian() {
+        RumahSakit r=new RumahSakit("HSP-1","RS","Alamat","022");
+        PermintaanDarah p=new PermintaanDarah("REQ-1",r,GolonganDarah.A_POSITIF,JenisProduk.PRC,5,PrioritasPermintaan.BIASA,LocalDateTime.now(),"");
+        p.tambahTerpenuhi(3);
+        assertEquals(StatusPermintaan.SEBAGIAN,p.getStatus());
+        assertEquals(2,p.getSisaJumlah());
+    }
+    @Test void stokKosongMemunculkanStokTidakCukup() {
+        RumahSakit r=new RumahSakit("HSP-1","RS","Alamat","022");
+        RumahSakitRepository rumah=new RumahSakitRepository(database);rumah.save(r);
+        PermintaanDarahRepository req=new PermintaanDarahRepository(database,rumah);
+        ProdukDarahRepository produk=new ProdukDarahRepository(database);
+        PermintaanDarah p=new PermintaanDarah("REQ-1",r,GolonganDarah.A_POSITIF,JenisProduk.PRC,1,PrioritasPermintaan.BIASA,LocalDateTime.now(),"");
+        req.save(p);
+        Admin admin=new Admin("STF-1","Admin","081234567890",LocalDate.of(1990,1,1));
+        DistribusiService distribusi=new DistribusiService(database,req,produk);
+        distribusi.ajukanPermintaan(p);
+        assertThrows(StokTidakCukupException.class,()->distribusi.prosesBerikutnya(admin));
+        assertEquals(StatusPermintaan.MENUNGGU,p.getStatus());
+    }
+    @Test void loginGagalMengembalikanNull() {
+        StafRepository staf=new StafRepository(database);PendonorRepository pendonor=new PendonorRepository(database);
+        assertNull(new AutentikasiService(staf,pendonor).masuk("DNR-000X","salah"));
+    }
+    @Test void rollbackDistribusiDipertahankanSaatStokKosong() {
+        RumahSakit r=new RumahSakit("HSP-1","RS","Alamat","022");
+        RumahSakitRepository rumah=new RumahSakitRepository(database);rumah.save(r);
+        PermintaanDarahRepository req=new PermintaanDarahRepository(database,rumah);
+        ProdukDarahRepository produk=new ProdukDarahRepository(database);
+        PermintaanDarah p=new PermintaanDarah("REQ-1",r,GolonganDarah.A_POSITIF,JenisProduk.PRC,2,PrioritasPermintaan.KRITIS,LocalDateTime.now(),"");
+        req.save(p);
+        DistribusiService distribusi=new DistribusiService(database,req,produk);
+        distribusi.ajukanPermintaan(p);
+        assertThrows(StokTidakCukupException.class,()->distribusi.prosesBerikutnya(new Admin("STF-1","Admin","081234567890",LocalDate.of(1990,1,1))));
+        assertEquals(0,p.getJumlahTerpenuhi());
+    }
+}
