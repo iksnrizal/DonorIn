@@ -25,7 +25,7 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 | Permintaan rumah sakit | Pengajuan permintaan, prioritas, dan pemantauan antrean |
 | Distribusi | Pemrosesan permintaan berdasarkan antrean dan ketersediaan stok |
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
-| Tampilan | Tema siang/malam dan layout responsif untuk layar kecil |
+| Tampilan | Tema siang/malam, navigasi sticky berlatar solid, layout responsif, dan label golongan darah ringkas seperti `AB+` |
 
 ## Persyaratan
 
@@ -67,6 +67,13 @@ Jendela aplikasi membuka antarmuka DonorIn. Server lokal mendengarkan port `8080
 | Petugas RS | `STF-0003` | `rs123` |
 
 Akun ini untuk pengujian lokal dengan data demo. Jangan gunakan kredensial demo untuk operasional nyata.
+
+## Penyempurnaan terbaru
+
+- Navigasi utama tetap berlatar solid saat halaman digulir, sehingga konten di belakangnya tidak mengganggu keterbacaan.
+- Golongan darah ditampilkan dengan simbol, misalnya `AB+` dan `O-`. Nilai enum dan data yang dikirim ke API tetap memakai format internal yang sama.
+- Aset antarmuka dikirim dengan kebijakan `no-store` agar perubahan CSS dan JavaScript tidak tertahan oleh cache setelah aplikasi dimulai ulang.
+- Validasi terakhir: `./mvnw clean package` berhasil dan seluruh 28 tes lulus. Rincian skenario beserta tangkapan layar tersedia di [laporan validasi](screenshots/validasi-donorin/runtime-validation-report.md).
 
 ## Data dan privasi
 
