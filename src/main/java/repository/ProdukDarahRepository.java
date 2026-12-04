@@ -14,7 +14,40 @@ public class ProdukDarahRepository implements Repository<ProdukDarah>{
         }catch(SQLException e){throw new IllegalStateException("Gagal menyimpan produk darah",e);}
     }
     public Optional<ProdukDarah> findById(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM produk_darah WHERE id_kantong=?")){ps.setString(1,id);try(ResultSet rs=ps.executeQuery()){return rs.next()?Optional.of(pemetaan(rs)):Optional.empty();}}catch(SQLException e){throw new IllegalStateException("Gagal mencari produk darah",e);}}
-    public List<ProdukDarah> findAll(){List<ProdukDarah> semua=new ArrayList<>();try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM produk_darah ORDER BY tanggal_kedaluwarsa");ResultSet rs=ps.executeQuery()){while(rs.next())semua.add(pemetaan(rs));}catch(SQLException e){throw new IllegalStateException("Gagal mengambil produk darah",e);}return semua;}
+    public List<ProdukDarah> findAll(){
+        try(Connection c=database.getConnection()){
+            return ambilSemua(c);
+        }catch(SQLException e){throw new IllegalStateException("Gagal mengambil produk darah",e);}
+    }
+    public List<ProdukDarah> periksaKedaluwarsa(LocalDate hariIni){
+        try(Connection c=database.getConnection();
+            PreparedStatement ps=c.prepareStatement(
+                "UPDATE produk_darah SET status=? WHERE status=? AND tanggal_kedaluwarsa<=?")){
+            ps.setString(1,StatusKantong.KEDALUWARSA.name());
+            ps.setString(2,StatusKantong.TERSEDIA.name());
+            ps.setString(3,hariIni.toString());
+            ps.executeUpdate();
+            return ambilSemua(c);
+        }catch(SQLException e){throw new IllegalStateException("Gagal memperbarui status kedaluwarsa",e);}
+    }
+    public int buangKedaluwarsa(){
+        try(Connection c=database.getConnection();
+            PreparedStatement ps=c.prepareStatement(
+                "UPDATE produk_darah SET status=? WHERE status=?")){
+            ps.setString(1,StatusKantong.DIBUANG.name());
+            ps.setString(2,StatusKantong.KEDALUWARSA.name());
+            return ps.executeUpdate();
+        }catch(SQLException e){throw new IllegalStateException("Gagal membuang kantong kedaluwarsa",e);}
+    }
+    private List<ProdukDarah> ambilSemua(Connection koneksi)throws SQLException{
+        List<ProdukDarah> semua=new ArrayList<>();
+        try(PreparedStatement ps=koneksi.prepareStatement(
+                "SELECT * FROM produk_darah ORDER BY tanggal_kedaluwarsa");
+            ResultSet rs=ps.executeQuery()){
+            while(rs.next())semua.add(pemetaan(rs));
+        }
+        return semua;
+    }
     public void delete(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("DELETE FROM produk_darah WHERE id_kantong=?")){ps.setString(1,id);ps.executeUpdate();}catch(SQLException e){throw new IllegalStateException("Gagal menghapus produk darah",e);}}
     private ProdukDarah pemetaan(ResultSet rs)throws SQLException{
         String id=rs.getString("id_kantong");String sesi=rs.getString("id_sesi");JenisProduk jenis=JenisProduk.valueOf(rs.getString("jenis_produk"));

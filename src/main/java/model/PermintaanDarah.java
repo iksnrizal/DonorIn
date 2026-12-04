@@ -12,6 +12,7 @@ public class PermintaanDarah implements Comparable<PermintaanDarah> {
     private int jumlahTerpenuhi;
     private PrioritasPermintaan prioritas;
     private StatusPermintaan status;
+    private String alasanPenolakan;
     private final LocalDateTime waktuPermintaan;
     private final String catatanKlinis;
 
@@ -45,6 +46,11 @@ public class PermintaanDarah implements Comparable<PermintaanDarah> {
     public PrioritasPermintaan getPrioritas() { return prioritas; }
     public StatusPermintaan getStatus() { return status; }
     public void setStatus(StatusPermintaan status) { this.status = status; }
+    public String getAlasanPenolakan() { return alasanPenolakan; }
+    public void setAlasanPenolakan(String alasanPenolakan) {
+        this.alasanPenolakan = alasanPenolakan == null || alasanPenolakan.isBlank()
+            ? null : alasanPenolakan.trim();
+    }
     public LocalDateTime getWaktuPermintaan() { return waktuPermintaan; }
     public String getCatatanKlinis() { return catatanKlinis; }
     public void tandaiDarurat(PrioritasPermintaan prioritas) {

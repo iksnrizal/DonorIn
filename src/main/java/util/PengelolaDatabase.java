@@ -32,7 +32,8 @@ public final class PengelolaDatabase {
                   id_pendonor TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
                   tanggal_lahir TEXT NOT NULL, golongan_darah TEXT NOT NULL, berat_kg REAL NOT NULL,
                   tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
-                  alamat TEXT NOT NULL, tanggal_jadwal TEXT, hash_kata_sandi TEXT
+                  alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
+                  catatan_jadwal TEXT, hash_kata_sandi TEXT
                 )
             """);
             statement.executeUpdate("""
@@ -50,6 +51,16 @@ public final class PengelolaDatabase {
             if(!kolomAda(statement,"pendonor","id_rumah_sakit")){
                 statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)");
             }
+            if(!kolomAda(statement,"pendonor","status_jadwal")){
+                statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN status_jadwal TEXT");
+            }
+            if(!kolomAda(statement,"pendonor","catatan_jadwal")){
+                statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN catatan_jadwal TEXT");
+            }
+            statement.executeUpdate("""
+                UPDATE pendonor SET status_jadwal='DIAJUKAN'
+                WHERE tanggal_jadwal IS NOT NULL AND status_jadwal IS NULL
+            """);
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS sesi_donasi (
                   id_sesi TEXT PRIMARY KEY, id_pendonor TEXT NOT NULL, id_petugas TEXT NOT NULL,
@@ -81,9 +92,13 @@ public final class PengelolaDatabase {
                   golongan_darah TEXT NOT NULL, jenis_produk TEXT NOT NULL, jumlah INTEGER NOT NULL,
                   jumlah_terpenuhi INTEGER NOT NULL DEFAULT 0, prioritas TEXT NOT NULL,
                   status TEXT NOT NULL, waktu_permintaan TEXT NOT NULL, catatan_klinis TEXT,
+                  alasan_penolakan TEXT,
                   FOREIGN KEY(id_rumah_sakit) REFERENCES rumah_sakit(id_rumah_sakit)
                 )
             """);
+            if(!kolomAda(statement,"permintaan_darah","alasan_penolakan")){
+                statement.executeUpdate("ALTER TABLE permintaan_darah ADD COLUMN alasan_penolakan TEXT");
+            }
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS catatan_distribusi (
                   id_catatan TEXT PRIMARY KEY, id_permintaan TEXT NOT NULL, id_kantong TEXT NOT NULL UNIQUE,

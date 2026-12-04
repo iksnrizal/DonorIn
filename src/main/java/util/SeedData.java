@@ -46,7 +46,7 @@ public final class SeedData {
                 int jumlah=jenis==JenisProduk.PRC?7:5;
                 if(g==GolonganDarah.B_NEGATIF||g==GolonganDarah.AB_NEGATIF)jumlah=3;
                 for(int i=0;i<jumlah;i++){
-                    LocalDate ambil=sekarang.minusDays(i==0?36: (i==1?14:5));
+                    LocalDate ambil=sekarang.minusDays(i==0?28: (i==1?14:5));
                     ProdukDarah p=jenis==JenisProduk.PRC?new SelDarahMerahPekat("BAG-"+String.format("%04d",nomor++),g,ambil,450,StatusKantong.TERSEDIA,"SES-0001"):new Plasma("BAG-"+String.format("%04d",nomor++),g,ambil,250,StatusKantong.TERSEDIA,"SES-0001");
                     produk.save(p);
                 }

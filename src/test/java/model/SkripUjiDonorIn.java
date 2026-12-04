@@ -58,7 +58,8 @@ class SkripUjiDonorIn {
                       id_pendonor TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
                       tanggal_lahir TEXT NOT NULL, golongan_darah TEXT NOT NULL, berat_kg REAL NOT NULL,
                       tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
-                      alamat TEXT NOT NULL, tanggal_jadwal TEXT, hash_kata_sandi TEXT
+                      alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
+                      catatan_jadwal TEXT, hash_kata_sandi TEXT
                     )
                 """);
             }
@@ -95,6 +96,17 @@ class SkripUjiDonorIn {
     @Test void prc36HariMenjadiKedaluwarsa() {
         SelDarahMerahPekat prc=new SelDarahMerahPekat("BAG-0001",GolonganDarah.A_POSITIF,LocalDate.now().minusDays(36),450,StatusKantong.TERSEDIA,"SES-0001");
         assertTrue(prc.isKedaluwarsa(LocalDate.now()));
+    }
+    @Test void stokDemoPrcPertamaMendekatiKedaluwarsaTanpaLangsungKedaluwarsa() {
+        LocalDate hariIni=LocalDate.now();
+        SeedData.buatJikaKosong(database);
+        var prcPertama=new ProdukDarahRepository(database).findAll().stream()
+            .filter(p->p.getJenisProduk()==JenisProduk.PRC&&
+                p.getTanggalPengambilan().equals(hariIni.minusDays(28)))
+            .toList();
+        assertEquals(GolonganDarah.values().length,prcPertama.size());
+        assertTrue(prcPertama.stream().noneMatch(p->p.isKedaluwarsa(hariIni)));
+        assertEquals(7,prcPertama.stream().mapToLong(p->p.getSisaHari(hariIni)).min().orElseThrow());
     }
     @Test void stokKurangLimaMemicuAlert() throws Exception {
         buatSesiReferensi("SES-REF");
@@ -137,6 +149,17 @@ class SkripUjiDonorIn {
         distribusi.ajukanPermintaan(p);
         assertThrows(StokTidakCukupException.class,()->distribusi.prosesBerikutnya(admin));
         assertEquals(StatusPermintaan.MENUNGGU,p.getStatus());
+    }
+    @Test void antreanKosongTidakDilaporkanSebagaiStokTidakCukup() {
+        RumahSakitRepository rumah=new RumahSakitRepository(database);
+        PermintaanDarahRepository permintaan=new PermintaanDarahRepository(database,rumah);
+        DistribusiService distribusi=new DistribusiService(database,permintaan,new ProdukDarahRepository(database));
+        Admin admin=new Admin("STF-1","Admin","081234567890",LocalDate.of(1990,1,1));
+
+        IllegalArgumentException kegagalan=assertThrows(IllegalArgumentException.class,
+            ()->distribusi.prosesBerikutnya(admin));
+
+        assertEquals("Tidak ada permintaan dalam antrean",kegagalan.getMessage());
     }
     @Test void loginGagalMengembalikanNull() {
         StafRepository staf=new StafRepository(database);PendonorRepository pendonor=new PendonorRepository(database);

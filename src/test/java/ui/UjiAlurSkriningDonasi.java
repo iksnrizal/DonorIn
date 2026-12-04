@@ -66,4 +66,40 @@ class UjiAlurSkriningDonasi extends PembantuUjiDonorIn {
             }
         }
     }
+
+    @Test
+    void pencatatanDonasiDapatMenolakUlangSkriningYangSudahTidakLayak() throws Exception {
+        String petugas = masuk("STF-0002", "petugas123");
+        String dataSkrining = """
+                {"pendonorId":"DNR-0001","beratKg":60,"hemoglobin":13.5,
+                 "sistolik":120,"diastolik":80,"punyaPenyakitMenular":false,
+                 "sedangSakit":false,"hamilAtauMenyusui":false}
+                """;
+
+        HttpResponse<String> evaluasi = panggil("POST", "/api/screening", petugas, dataSkrining);
+        assertEquals(200, evaluasi.statusCode());
+        assertEquals(Boolean.TRUE, bacaJson(evaluasi).get("layak"));
+
+        try (Connection koneksi = database.getConnection();
+             PreparedStatement pernyataan = koneksi.prepareStatement(
+                 "UPDATE pendonor SET tanggal_donor_terakhir=? WHERE id_pendonor=?")) {
+            pernyataan.setString(1, java.time.LocalDate.now().minusDays(30).toString());
+            pernyataan.setString(2, "DNR-0001");
+            pernyataan.executeUpdate();
+        }
+
+        HttpResponse<String> donasi = panggil("POST", "/api/donations", petugas, dataSkrining);
+        assertEquals(200, donasi.statusCode());
+        assertEquals(Boolean.FALSE, bacaJson(donasi).get("layak"));
+        assertTrue(String.valueOf(bacaJson(donasi).get("pesan")).contains("56 hari"));
+        try (Connection koneksi = database.getConnection();
+             PreparedStatement pernyataan = koneksi.prepareStatement(
+                 "SELECT COUNT(*) FROM sesi_donasi WHERE id_pendonor=?")) {
+            pernyataan.setString(1, "DNR-0001");
+            try (ResultSet hasil = pernyataan.executeQuery()) {
+                assertTrue(hasil.next());
+                assertEquals(1, hasil.getInt(1));
+            }
+        }
+    }
 }

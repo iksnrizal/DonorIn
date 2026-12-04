@@ -75,11 +75,38 @@ public final class JsonReader {
                 char c = text.charAt(index++);
                 if (c == '"') return out.toString();
                 if (c == '\\') {
+                    if (index >= text.length())
+                        throw new IllegalArgumentException("Escape JSON tidak lengkap");
                     char e = text.charAt(index++);
-                    out.append(switch (e) { case '"' -> '"'; case '\\' -> '\\'; case 'n' -> '\n'; case 'r' -> '\r'; case 't' -> '\t'; default -> e; });
-                } else out.append(c);
+                    switch (e) {
+                        case '"', '\\', '/' -> out.append(e);
+                        case 'b' -> out.append('\b');
+                        case 'f' -> out.append('\f');
+                        case 'n' -> out.append('\n');
+                        case 'r' -> out.append('\r');
+                        case 't' -> out.append('\t');
+                        case 'u' -> out.append(bacaKarakterUnicode());
+                        default -> throw new IllegalArgumentException("Escape JSON tidak valid");
+                    }
+                } else {
+                    if (c < 0x20)
+                        throw new IllegalArgumentException("Karakter kontrol tidak valid dalam string JSON");
+                    out.append(c);
+                }
             }
             throw new IllegalArgumentException("String JSON tidak tertutup");
+        }
+        private char bacaKarakterUnicode() {
+            if (index + 4 > text.length())
+                throw new IllegalArgumentException("Escape Unicode JSON tidak lengkap");
+            int nilai = 0;
+            for (int i = 0; i < 4; i++) {
+                int digit = Character.digit(text.charAt(index++), 16);
+                if (digit < 0)
+                    throw new IllegalArgumentException("Escape Unicode JSON tidak valid");
+                nilai = nilai * 16 + digit;
+            }
+            return (char) nilai;
         }
         private boolean peek(char c) { return index < text.length() && text.charAt(index) == c; }
         private void skip() { while (index < text.length() && Character.isWhitespace(text.charAt(index))) index++; }

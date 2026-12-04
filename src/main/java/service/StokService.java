@@ -20,14 +20,7 @@ public class StokService {
         periksaKedaluwarsaDanAmbil(hariIni);
     }
     public List<ProdukDarah> periksaKedaluwarsaDanAmbil(LocalDate hariIni){
-        List<ProdukDarah> produk=produkRepository.findAll();
-        for(ProdukDarah p:produk){
-            if(p.isKedaluwarsa(hariIni)&&p.getStatus()==StatusKantong.TERSEDIA){
-                p.setStatus(StatusKantong.KEDALUWARSA);
-                produkRepository.save(p);
-            }
-        }
-        return produk;
+        return produkRepository.periksaKedaluwarsa(hariIni);
     }
     public List<ProdukDarah> cariMendekatiKedaluwarsa(int hari){
         return cariMendekatiKedaluwarsa(hari,produkRepository.findAll());
@@ -61,9 +54,6 @@ public class StokService {
         }return peringatan;
     }
     public int buangKedaluwarsa(){
-        int jumlah=0;
-        for(ProdukDarah p:produkRepository.findAll())if(p.getStatus()==StatusKantong.KEDALUWARSA){
-            p.setStatus(StatusKantong.DIBUANG);produkRepository.save(p);jumlah++;
-        }return jumlah;
+        return produkRepository.buangKedaluwarsa();
     }
 }

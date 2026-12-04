@@ -19,11 +19,12 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 
 | Area | Kemampuan |
 |---|---|
-| Pendonor | Profil, pengajuan jadwal donor di DonorIn, panduan donor, dan riwayat donasi |
-| Skrining dan donasi | Evaluasi kelayakan kesehatan serta pencatatan sesi dan produk darah |
+| Pendonor | Pendaftaran usia 17-60 tahun, pencarian dan pengelolaan profil, jadwal donor, serta riwayat donasi |
+| Skrining dan donasi | Pemilihan pendonor dari daftar, pemeriksaan kelayakan kesehatan, serta pencatatan sesi dan produk darah |
 | Stok | Rekap PRC/FFP per golongan darah, pencarian, filter, peringatan kedaluwarsa, dan ekspor CSV |
 | Permintaan rumah sakit | Pengajuan permintaan, prioritas, dan pemantauan antrean |
-| Distribusi | Pemrosesan permintaan berdasarkan antrean dan ketersediaan stok |
+| Distribusi | Pemrosesan antrean atau permintaan tertentu, penolakan beralasan, dan ringkasan alokasi stok |
+| Rumah sakit dan staf | Pengelolaan data rumah sakit serta pembuatan akun staf dengan peran dan rumah sakit yang tervalidasi |
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
 | Tampilan | Tema siang/malam, navigasi sticky berlatar solid, layout responsif, dan label golongan darah ringkas seperti `AB+` |
 
@@ -33,29 +34,35 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 - Koneksi internet saat build pertama untuk mengunduh Maven dan dependensi.
 - Maven tidak perlu dipasang manual; proyek menyediakan Maven Wrapper.
 
-## Build dan jalankan
+## Instalasi, build, dan jalankan
 
-Linux/macOS:
+### Windows
+
+1. Pasang JDK 25 64-bit. Pastikan perintah `java -version` dan `javac -version` menampilkan versi 25.
+2. Buka PowerShell di folder proyek. Maven tidak perlu dipasang karena proyek menyediakan Maven Wrapper.
+3. Build aplikasi dan jalankan JAR:
+
+```powershell
+.\mvnw.cmd clean package
+java -jar .\target\donorin.jar
+```
+
+Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`.
+
+### Linux/macOS
 
 ```bash
 ./mvnw clean package
 java -jar target/donorin.jar
 ```
 
-Windows:
-
-```bat
-mvnw.cmd clean package
-java -jar target\donorin.jar
-```
-
-Untuk menjalankan langsung dari sumber saat pengembangan:
+Untuk menjalankan langsung dari sumber saat pengembangan di Linux/macOS:
 
 ```bash
 ./mvnw javafx:run
 ```
 
-Jendela aplikasi membuka antarmuka DonorIn. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
+DonorIn adalah aplikasi Java desktop, bukan APK Android. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
 
 ### Akun demo
 
@@ -70,10 +77,19 @@ Akun ini untuk pengujian lokal dengan data demo. Jangan gunakan kredensial demo 
 
 ## Penyempurnaan terbaru
 
+- Performa WebView ditingkatkan dengan tabel stok berpaginasi (50 baris per halaman), indikator muat statis, pemuatan permintaan paralel, serta pembaruan status kedaluwarsa secara massal.
+- Daftar permintaan kini memakai satu kueri gabungan untuk data rumah sakit, menghindari kueri tambahan untuk setiap baris.
+- Data stok demo dimulai dengan kantong PRC pertama tiap golongan berumur 28 hari, sehingga mendekati kedaluwarsa tetapi masih valid.
+- Sesi yang kedaluwarsa mengarahkan pengguna kembali ke halaman masuk dan menampilkan pesan “Sesi berakhir, silakan masuk kembali”.
+- Label jenis produk, status, dan prioritas diterjemahkan hanya pada tampilan; nilai enum yang dikirim ke API tetap memakai format internal.
+- Tabel stok memfilter kantong tersedia secara bawaan dan merangkum jumlah menurut status. Riwayat ditampilkan sesuai peran, dan halaman masuk menyediakan pengisian otomatis akun demo lokal.
+- Pendonor dapat mengajukan, melihat status, dan membatalkan jadwal; petugas donor dapat mengonfirmasi atau menolak jadwal.
+- Pendaftaran pendonor memvalidasi usia 17-60 tahun; formulir skrining mendukung pencarian pendonor dan menampilkan informasi profil yang relevan.
+- Admin dapat mengelola rumah sakit dan akun staf serta memproses atau menolak permintaan distribusi dengan ringkasan hasil dan informasi stok.
 - Navigasi utama tetap berlatar solid saat halaman digulir, sehingga konten di belakangnya tidak mengganggu keterbacaan.
 - Golongan darah ditampilkan dengan simbol, misalnya `AB+` dan `O-`. Nilai enum dan data yang dikirim ke API tetap memakai format internal yang sama.
 - Aset antarmuka dikirim dengan kebijakan `no-store` agar perubahan CSS dan JavaScript tidak tertahan oleh cache setelah aplikasi dimulai ulang.
-- Validasi terakhir: `./mvnw clean package` berhasil dan seluruh 28 tes lulus. Rincian skenario beserta tangkapan layar tersedia di [laporan validasi](screenshots/validasi-donorin/runtime-validation-report.md).
+- Validasi terakhir: `.\mvnw.cmd test` berhasil dan seluruh 49 tes lulus.
 
 ## Data dan privasi
 
@@ -99,17 +115,27 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | `POST` | `/api/login` | Masuk |
 | `GET` | `/api/session` | Informasi sesi aktif |
 | `GET` | `/api/dashboard` | Rekap dasbor |
-| `GET`, `POST`, `PUT`, `DELETE` | `/api/donors` | Data pendonor |
+| `GET` | `/api/lokasi-donor` | Daftar lokasi donor |
+| `GET`, `POST` | `/api/donors` | Daftar profil dan mendaftarkan pendonor (usia 17-60 tahun) |
+| `GET`, `PUT`, `DELETE` | `/api/donors/{id}` | Melihat, mengubah, dan menghapus profil pendonor |
 | `POST` | `/api/donors/{id}/schedule` | Mengajukan jadwal donor |
+| `POST` | `/api/donors/{id}/schedule/cancel` | Membatalkan jadwal aktif milik pendonor |
+| `GET` | `/api/schedules` | Daftar jadwal diajukan dan dikonfirmasi untuk ADMIN/PETUGAS_DONOR |
+| `POST` | `/api/schedules/{idPendonor}/confirm` | Mengonfirmasi pengajuan jadwal |
+| `POST` | `/api/schedules/{idPendonor}/reject` | Menolak pengajuan jadwal |
 | `POST` | `/api/screening` | Evaluasi skrining |
 | `POST` | `/api/donations` | Mencatat donasi |
 | `GET` | `/api/stock` | Melihat stok |
 | `POST` | `/api/stock/discard-expired` | Membuang stok kedaluwarsa |
 | `GET` | `/api/stock/export` | Ekspor CSV |
-| `GET`, `POST`, `PUT`, `DELETE` | `/api/hospitals` | Data rumah sakit |
+| `GET`, `POST` | `/api/hospitals` | Melihat daftar dan menambahkan rumah sakit (ADMIN) |
+| `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat, mengubah, dan menghapus rumah sakit (ADMIN) |
+| `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun staf (ADMIN); pembuatan memerlukan tanggal lahir dan kata sandi |
+| `PUT` | `/api/staff/{id}` | Memperbarui akun staf dan mereset kata sandi jika `password` dikirim (ADMIN) |
 | `GET`, `POST` | `/api/requests` | Melihat dan mengajukan permintaan |
 | `GET` | `/api/requests/queue` | Antrean permintaan |
-| `POST` | `/api/distribution/process` | Memproses distribusi |
+| `POST` | `/api/requests/{id}/reject` | Menolak permintaan dengan alasan (ADMIN) |
+| `POST` | `/api/distribution/process` | Memproses permintaan teratas atau ID tertentu lewat `idPermintaan` opsional |
 | `GET` | `/api/history` | Riwayat |
 
 ## Anggota Kelompok 11 (D17)

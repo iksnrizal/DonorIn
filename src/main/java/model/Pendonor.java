@@ -12,6 +12,8 @@ public class Pendonor extends Orang {
     private int jumlahDonor;
     private String alamat;
     private LocalDate tanggalJadwal;
+    private StatusJadwal statusJadwal;
+    private String catatanJadwal;
     private String idRumahSakit;
 
     public Pendonor(String id, String nama, String telepon, LocalDate tanggalLahir,
@@ -48,8 +50,18 @@ public class Pendonor extends Orang {
     public void setTanggalJadwal(LocalDate tanggalJadwal) {
         this.tanggalJadwal = tanggalJadwal;
     }
+    public StatusJadwal getStatusJadwal() { return statusJadwal; }
+    public void setStatusJadwal(StatusJadwal statusJadwal) { this.statusJadwal = statusJadwal; }
+    public String getCatatanJadwal() { return catatanJadwal; }
+    public void setCatatanJadwal(String catatanJadwal) {
+        this.catatanJadwal = catatanJadwal == null || catatanJadwal.isBlank() ? null : catatanJadwal.trim();
+    }
     public String getIdRumahSakit() { return idRumahSakit; }
     public void setIdRumahSakit(String idRumahSakit) { this.idRumahSakit = idRumahSakit; }
+    public boolean memilikiJadwalAktif(LocalDate hariIni) {
+        return tanggalJadwal != null && !tanggalJadwal.isBefore(hariIni)
+            && (statusJadwal == StatusJadwal.DIAJUKAN || statusJadwal == StatusJadwal.DIKONFIRMASI);
+    }
     public boolean isIntervalTerpenuhi(LocalDate hariIni) {
         if (tanggalDonorTerakhir == null) return true;
         return ChronoUnit.DAYS.between(tanggalDonorTerakhir, hariIni) >= 56;
@@ -57,6 +69,14 @@ public class Pendonor extends Orang {
     public void jadwalkanDonor(LocalDate tanggal) {
         if (tanggal == null || tanggal.isBefore(LocalDate.now())) throw new IllegalArgumentException("Tanggal jadwal tidak boleh di masa lalu");
         this.tanggalJadwal = tanggal;
+        this.statusJadwal = StatusJadwal.DIAJUKAN;
+        this.catatanJadwal = null;
+    }
+    public void batalkanJadwal() {
+        this.tanggalJadwal = null;
+        this.statusJadwal = null;
+        this.catatanJadwal = null;
+        this.idRumahSakit = null;
     }
     public void catatDonasi(LocalDate tanggal) {
         if (tanggal == null) throw new IllegalArgumentException("Tanggal donasi wajib diisi");
