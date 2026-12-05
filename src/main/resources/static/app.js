@@ -459,8 +459,8 @@ async function layarPendonor(pendonorBaru=null){
       <article class="kartu data-pendonor-daftar">
         <div class="lapangan pencarian-pendonor"><label for="cariPendonor">Cari nama, ID, atau username pendonor</label><input id="cariPendonor" type="search" placeholder="Nama, ID, atau username"></div>
         <div class="filter-stok filter-pendonor">
-          <div class="lapangan"><label for="filterStatusDonor">Filter status donor</label><select id="filterStatusDonor"><option value="" disabled selected>Semua status donor</option><option value="SUDAH_DONOR">Sudah donor</option><option value="BELUM_DONOR">Belum donor</option></select></div>
-          <div class="lapangan"><label for="filterStatusSkrining">Filter status skrining</label><select id="filterStatusSkrining"><option value="" disabled selected>Semua status skrining</option><option value="SUDAH_SCREENING">Sudah skrining</option><option value="BELUM_SCREENING">Belum skrining</option></select></div>
+          <div class="lapangan"><label for="filterStatusDonor">Filter status donor</label><select id="filterStatusDonor"><option value="" selected>Semua status donor</option><option value="SUDAH_DONOR">Sudah donor</option><option value="BELUM_DONOR">Belum donor</option></select></div>
+          <div class="lapangan"><label for="filterStatusSkrining">Filter status skrining</label><select id="filterStatusSkrining"><option value="" selected>Semua status skrining</option><option value="SUDAH_SCREENING">Sudah skrining</option><option value="BELUM_SCREENING">Belum skrining</option></select></div>
         </div>
         <div class="tabel-wrap"><table class="tabel tabel-pendonor">
           <thead><tr><th>Pendonor</th><th>Golongan</th><th>Riwayat donor</th><th>Status donor</th><th>Status skrining</th><th>Tindakan</th></tr></thead>
@@ -498,6 +498,7 @@ async function layarPendonor(pendonorBaru=null){
         &&(!statusDonor||item.dataset.statusDonor===statusDonor)
         &&(!statusSkrining||item.dataset.statusSkrining===statusSkrining);
       item.dataset.filterMatch=String(cocok);
+      item.hidden=!cocok;
       if(cocok)terlihat++;
     }
     const badan=baris[0]?.parentElement,halamanTabel=badan?paginasiTabel.get(badan):null;
