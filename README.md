@@ -19,20 +19,20 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 
 | Area | Kemampuan |
 |---|---|
-| Pendonor | Pendaftaran mandiri usia 17-60 tahun tanpa data medis di tahap awal, jadwal donor, serta riwayat donasi |
+| Pendonor | Pendaftaran mandiri usia 17-60 tahun tanpa data medis di tahap awal, jadwal donor, riwayat donasi, serta klasifikasi status donor dan skrining |
 | Skrining dan donasi | Pemilihan pendonor dari daftar, pemeriksaan kelayakan kesehatan, serta pencatatan sesi dan produk darah |
-| Stok | Rekap PRC/FFP per golongan darah, pencarian, filter, peringatan kedaluwarsa, dan ekspor CSV |
+| Stok | Rekap PRC/FFP per golongan darah, ID kantong dan nama pendonor pemilik, pencarian, filter, peringatan kedaluwarsa, dan ekspor CSV |
 | Permintaan rumah sakit | Pengajuan permintaan, prioritas, dan pemantauan antrean |
-| Distribusi | Pemrosesan antrean atau permintaan tertentu, penolakan beralasan, dan ringkasan alokasi stok |
-| Rumah sakit dan staf | Admin mengelola rumah sakit aktif/nonaktif dan membuat akun Petugas Donor atau Petugas RS |
+| Distribusi | Pemrosesan antrean atau permintaan tertentu, pemilihan kantong manual yang kompatibel, penolakan beralasan, dan ringkasan alokasi stok |
+| Rumah sakit dan staf | Admin mengelola rumah sakit aktif/nonaktif serta membuat akun Admin, Petugas Donor, atau Petugas RS |
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
 | Keamanan akun | Admin pertama dibuat saat setup; staf wajib mengganti kata sandi sementara pada login pertama |
 | Tampilan | Tema siang/malam, gaya merah-putih, tipografi sistem modern, navigasi sticky berlatar solid, dan layout responsif |
-| Penggunaan awal | Database normal dimulai tanpa akun/data contoh; administrator pertama dibuat oleh pengguna |
+| Penggunaan awal | Database normal dimulai tanpa akun/data contoh; mode demo mengisi data contoh terkait tanpa kredensial bawaan |
 
-## Rilis v0.1
+## Rilis v1
 
-DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v0.1 menyediakan JAR Windows x64 serta skrip installer Windows, Linux, dan macOS. Semua platform memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1) untuk mengunduh aset rilis.
+DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v1 menyediakan JAR Windows x64 serta skrip installer Windows, Linux, dan macOS. Semua platform memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v1) untuk mengunduh aset rilis.
 
 ## Persyaratan
 
@@ -42,7 +42,7 @@ DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v0.1 menyediaka
 
 ## Instalasi otomatis (Windows x64)
 
-Unduh `install.ps1` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1), lalu jalankan di PowerShell:
+Unduh `install.ps1` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1), lalu jalankan di PowerShell:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -53,31 +53,31 @@ Installer memasang Microsoft OpenJDK 25 melalui `winget` jika diperlukan, mengun
 ## Instalasi manual (Windows x64)
 
 1. Pasang JDK 25 x64, misalnya dengan `winget install --id Microsoft.OpenJDK.25 --exact`, atau unduh dari [Microsoft Build of OpenJDK](https://learn.microsoft.com/java/openjdk/download).
-2. Unduh `DonorIn-v0.1-windows-x64.jar` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1).
+2. Unduh `DonorIn-v1-windows-x64.jar` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1).
 3. Buka PowerShell di folder tempat JAR diunduh, lalu jalankan:
 
 ```powershell
 java -version
-java -jar .\DonorIn-v0.1-windows-x64.jar
+java -jar .\DonorIn-v1-windows-x64.jar
 ```
 
 Pastikan versi yang tercetak adalah 25. Jendela DonorIn akan terbuka dan database `donorin.db` dibuat pada folder kerja aplikasi.
 
 ## Instalasi otomatis (Linux/macOS)
 
-Unduh `install.sh` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1), lalu jalankan dari Terminal:
+Unduh `install.sh` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1), lalu jalankan dari Terminal:
 
 ```bash
 chmod +x ./install.sh
 ./install.sh
 ```
 
-Skrip mendeteksi OS dan arsitektur, memasang JDK 25 di direktori pengguna jika belum tersedia, mengunduh sumber rilis v0.1, lalu membangun paket JavaFX khusus untuk platform tersebut. Di Linux skrip membuat launcher dan pintasan menu aplikasi; di macOS skrip membuat `DonorIn.app` di `~/Applications`. Instalasi memerlukan koneksi internet. Untuk repositori privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Linux memerlukan desktop grafis dan pustaka sistem yang dibutuhkan JavaFX/WebView, termasuk GTK 3.
+Skrip mendeteksi OS dan arsitektur, memasang JDK 25 di direktori pengguna jika belum tersedia, mengunduh sumber rilis v1, lalu membangun paket JavaFX khusus untuk platform tersebut. Di Linux skrip membuat launcher dan pintasan menu aplikasi; di macOS skrip membuat `DonorIn.app` di `~/Applications`. Instalasi memerlukan koneksi internet. Untuk repositori privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Linux memerlukan desktop grafis dan pustaka sistem yang dibutuhkan JavaFX/WebView, termasuk GTK 3.
 
 ## Instalasi manual (Linux/macOS)
 
 1. Pasang JDK 25 untuk OS dan arsitektur Anda. Pastikan `java -version` menampilkan versi 25.
-2. Clone repositori atau unduh sumber rilis v0.1. Dari folder proyek, bangun aplikasi pada komputer tempat aplikasi akan dijalankan:
+2. Clone repositori atau unduh sumber rilis v1. Dari folder proyek, bangun aplikasi pada komputer tempat aplikasi akan dijalankan:
 
 ```bash
 ./mvnw clean package
@@ -103,9 +103,9 @@ Build pada komputer tujuan memilih pustaka JavaFX sesuai OS. Database `donorin.d
 java -jar .\target\donorin.jar
 ```
 
-Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`. Jika database belum memiliki ADMIN, setup awal akan meminta nama, nomor HP Indonesia, tanggal lahir, kata sandi, dan konfirmasi kata sandi. Server menetapkan peran ADMIN dan menampilkan ID akun setelah setup. Setup hanya dapat dilakukan dari komputer yang menjalankan aplikasi.
+Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`. Jika database belum memiliki ADMIN, setup awal akan meminta nama, username, nomor HP Indonesia, tanggal lahir, kata sandi, dan konfirmasi kata sandi. Server menetapkan peran ADMIN dan menampilkan username setelah setup. Setup hanya dapat dilakukan dari komputer yang menjalankan aplikasi.
 
-Mode demo hanya aktif jika diminta secara eksplisit:
+Mode demo hanya aktif jika diminta secara eksplisit. Database demo terpisah diisi dengan 10 rumah sakit, 20 pendonor, jadwal donor, riwayat skrining/donasi, stok, permintaan, dan distribusi contoh. Akun Admin pertama tetap dibuat melalui setup lokal; tidak ada kata sandi atau akun login demo bawaan.
 
 ```powershell
 java -jar .\target\donorin.jar --demo
@@ -129,25 +129,26 @@ Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. 
 
 ### Setup admin pertama
 
-Jika belum ada ADMIN, buka aplikasi pada komputer host untuk membuat akun pertama. Isian wajib mencakup tanggal lahir dengan usia minimal 17 tahun, nomor HP Indonesia, dan kata sandi yang dikonfirmasi. Server menetapkan ID dan peran ADMIN; gunakan ID yang ditampilkan setelah setup. Kata sandi disimpan sebagai hash dengan salt. Endpoint setup menolak pembuatan ulang setelah ADMIN tersedia.
+Jika belum ada ADMIN, buka aplikasi pada komputer host untuk membuat akun pertama. Isian wajib mencakup username unik, tanggal lahir dengan usia minimal 17 tahun, nomor HP Indonesia, dan kata sandi yang dikonfirmasi. Server menetapkan ID internal dan peran ADMIN; gunakan username yang ditampilkan setelah setup untuk masuk. Kata sandi disimpan sebagai hash dengan salt. Endpoint setup menolak pembuatan ulang setelah ADMIN tersedia.
 
-Setelah masuk, Admin menambahkan rumah sakit sebelum membuat akun Petugas RS. Petugas Donor dan Petugas RS menerima ID dari layar Akun Staf; kata sandi sementara diatur Admin dan wajib diganti pada login pertama secara bawaan. Pendonor baru mendaftar sendiri melalui tautan pada halaman masuk; golongan darah dan data medis dilengkapi petugas sebelum skrining.
+Setelah masuk, Admin dapat membuat akun Admin, Petugas Donor, atau Petugas RS dari layar Akun Staf. Petugas RS harus ditautkan ke rumah sakit aktif. Username akun staf ditampilkan setelah dibuat; semua peran masuk menggunakan username, bukan ID internal. Kata sandi sementara wajib diganti pada login pertama secara bawaan. Pendonor mendaftar sendiri melalui tautan pada halaman masuk dengan membuat username. Golongan darah dan data medis dilengkapi petugas sebelum skrining.
 
 ## Penyempurnaan terbaru
 
 - Performa WebView ditingkatkan dengan tabel stok berpaginasi (50 baris per halaman), indikator muat statis, pemuatan permintaan paralel, serta pembaruan status kedaluwarsa secara massal.
 - Daftar permintaan kini memakai satu kueri gabungan untuk data rumah sakit, menghindari kueri tambahan untuk setiap baris.
-- Mode demo tidak menyisipkan akun pengguna atau kredensial bawaan.
+- Mode demo menyediakan data contoh rumah sakit, pendonor, jadwal, donasi, stok, permintaan, dan distribusi; tidak menyisipkan kredensial login bawaan.
 - Sesi yang kedaluwarsa mengarahkan pengguna kembali ke halaman masuk dan menampilkan pesan “Sesi berakhir, silakan masuk kembali”.
 - Label jenis produk, status, dan prioritas diterjemahkan hanya pada tampilan; nilai enum yang dikirim ke API tetap memakai format internal.
 - Tabel stok memfilter kantong tersedia secara bawaan dan merangkum jumlah menurut status. Riwayat ditampilkan sesuai peran.
-- Pendonor dapat mengajukan, melihat status, dan membatalkan jadwal. Booking dibatasi dari hari ini sampai 90 hari ke depan di UI maupun API; petugas donor dapat mengonfirmasi atau menolak jadwal.
+- Data Pendonor menampilkan klasifikasi donor dan skrining; hasil skrining yang tidak layak tetap tercatat. Tabel stok mencantumkan pemilik kantong, dan Admin dapat memilih kantong kompatibel secara manual untuk permintaan distribusi tertentu.
+- Pendonor dapat mengajukan, melihat status, dan membatalkan jadwal. Booking dibatasi dari hari ini sampai 60 hari ke depan di UI maupun API; petugas donor dapat mengonfirmasi atau menolak jadwal.
 - Pendaftaran pendonor memvalidasi usia 17-60 tahun; formulir skrining mendukung pencarian pendonor dan menampilkan informasi profil yang relevan.
 - Admin dapat mengelola rumah sakit dan akun staf serta memproses atau menolak permintaan distribusi dengan ringkasan hasil dan informasi stok.
 - Navigasi utama tetap berlatar solid saat halaman digulir, sehingga konten di belakangnya tidak mengganggu keterbacaan.
 - Golongan darah ditampilkan dengan simbol, misalnya `AB+` dan `O-`. Nilai enum dan data yang dikirim ke API tetap memakai format internal yang sama.
 - Aset antarmuka dikirim dengan kebijakan `no-store` agar perubahan CSS dan JavaScript tidak tertahan oleh cache setelah aplikasi dimulai ulang.
-- Validasi terakhir: `.\mvnw.cmd test` berhasil dan seluruh 65 tes lulus.
+- Validasi rilis: `.\mvnw.cmd clean package` berhasil dan seluruh 80 tes lulus.
 
 ## Data dan privasi
 
@@ -170,15 +171,15 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 
 | Metode | Endpoint | Kegunaan |
 |---|---|---|
-| `POST` | `/api/login` | Masuk |
+| `POST` | `/api/login` | Masuk semua peran menggunakan username |
 | `POST` | `/api/account/password` | Mengganti kata sandi akun aktif setelah memverifikasi kata sandi lama |
 | `GET` | `/api/setup/status` | Status mode demo, kebutuhan setup admin, dan izin setup lokal |
 | `POST` | `/api/setup` | Membuat ADMIN pertama satu kali dari komputer lokal |
 | `GET` | `/api/session` | Informasi sesi aktif |
 | `GET` | `/api/dashboard` | Rekap dasbor |
 | `GET` | `/api/lokasi-donor` | Daftar lokasi donor |
-| `GET`, `POST` | `/api/donors` | Daftar profil dan pendaftaran pendonor oleh petugas (usia 17-60 tahun) |
-| `POST` | `/api/donors/register` | Pendaftaran mandiri pendonor tanpa data medis; peran ditetapkan server |
+| `GET`, `POST` | `/api/donors` | Daftar profil beserta status donor/skrining dan pendaftaran pendonor oleh petugas (usia 17-60 tahun) |
+| `POST` | `/api/donors/register` | Pendaftaran mandiri pendonor tanpa data medis; username unik dan peran ditetapkan server |
 | `GET`, `PUT`, `DELETE` | `/api/donors/{id}` | Melihat, mengubah, dan menghapus profil pendonor |
 | `POST` | `/api/donors/{id}/schedule` | Mengajukan jadwal donor |
 | `POST` | `/api/donors/{id}/schedule/cancel` | Membatalkan jadwal aktif milik pendonor |
@@ -188,17 +189,20 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | `POST` | `/api/screening` | Evaluasi skrining |
 | `POST` | `/api/donations` | Mencatat donasi |
 | `GET` | `/api/stock` | Melihat stok |
+| `POST` | `/api/stock/{idKantong}/reserve` | Mencadangkan kantong tersedia secara manual (ADMIN) |
+| `POST` | `/api/stock/{idKantong}/release-reservation` | Melepas cadangan kantong (ADMIN) |
 | `POST` | `/api/stock/discard-expired` | Membuang stok kedaluwarsa |
 | `GET` | `/api/stock/export` | Ekspor CSV |
 | `GET`, `POST` | `/api/hospitals` | Melihat daftar dan menambahkan rumah sakit lengkap (ADMIN) |
 | `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat/mengubah data, atau menonaktifkan rumah sakit secara lunak (ADMIN) |
-| `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun Petugas Donor/Petugas RS (ADMIN) |
+| `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun Admin/Petugas Donor/Petugas RS (ADMIN) |
 | `PUT` | `/api/staff/{id}` | Memperbarui akun staf atau mereset kata sandi sementara (ADMIN) |
 | `GET`, `POST` | `/api/requests` | Petugas RS melihat dan mengajukan permintaan untuk rumah sakit akunnya |
 | `GET` | `/api/requests/queue` | Antrean; Petugas RS hanya menerima data rumah sakitnya |
 | `POST` | `/api/requests/{id}/reject` | Menolak permintaan dengan alasan (ADMIN) |
-| `POST` | `/api/distribution/process` | Memproses permintaan teratas atau ID tertentu lewat `idPermintaan` opsional |
-| `GET` | `/api/history` | Riwayat |
+| `GET` | `/api/distribution/requests/{id}/candidates` | Daftar kantong tersedia yang kompatibel untuk permintaan tertentu (ADMIN) |
+| `POST` | `/api/distribution/process` | Memproses permintaan teratas/ID tertentu, atau kantong pilihan melalui `idPermintaan` dan daftar `idKantong` (ADMIN) |
+| `GET` | `/api/history` | Riwayat donasi/distribusi; pendonor hanya melihat kantong dan tujuan rumah sakit dari donasinya sendiri |
 
 ## Lisensi
 

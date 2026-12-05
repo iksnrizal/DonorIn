@@ -45,8 +45,107 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
         List<?> distribusi = (List<?>) bacaJson(riwayat).get("riwayat");
         assertTrue(distribusi.stream().map(Map.class::cast)
                 .anyMatch(item -> idPermintaan.equals(item.get("idPermintaan"))));
+        List<?> kantongDidistribusikan = (List<?>) bacaJson(diproses).get("idKantong");
+        String pendonor = masukPendonor();
+        HttpResponse<String> jejakPendonor = panggil("GET", "/api/history?type=distribution",
+                pendonor, "");
+        assertEquals(200, jejakPendonor.statusCode(), jejakPendonor.body());
+        List<?> jejak = (List<?>) bacaJson(jejakPendonor).get("riwayat");
+        Map<?, ?> kantongPendonor = jejak.stream().map(Map.class::cast)
+                .filter(item -> kantongDidistribusikan.contains(item.get("idKantong")))
+                .findFirst().orElseThrow();
+        assertEquals("Rumah Sakit 1", kantongPendonor.get("namaRumahSakit"));
+        assertEquals("TERDISTRIBUSI", kantongPendonor.get("status"));
+        String pendonorLain = masukPendonor("DNR-0002");
+        assertTrue(((List<?>) bacaJson(panggil("GET", "/api/history?type=distribution",
+                pendonorLain, "")).get("riwayat")).isEmpty());
         assertTrue(((List<?>) bacaJson(panggil("GET", "/api/requests/queue", admin, ""))
                 .get("antrean")).isEmpty());
+    }
+
+    @Test
+    void adminDapatMemilihKantongKompatibelUntukPermintaanDanMelihatPemiliknya()
+            throws Exception {
+        String petugasRs = masukPetugasRs();
+        HttpResponse<String> dibuat = panggil("POST", "/api/requests", petugasRs,
+                "{\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\","
+                        + "\"jumlah\":2,\"prioritas\":\"BIASA\"}");
+        assertEquals(200, dibuat.statusCode(), dibuat.body());
+        String idPermintaan = String.valueOf(bacaJson(dibuat).get("idPermintaan"));
+
+        String admin = masukAdmin();
+        HttpResponse<String> kandidat = panggil("GET",
+                "/api/distribution/requests/" + idPermintaan + "/candidates", admin, "");
+        assertEquals(200, kandidat.statusCode(), kandidat.body());
+        List<?> kantongKompatibel = (List<?>) bacaJson(kandidat).get("kantong");
+        assertFalse(kantongKompatibel.isEmpty());
+        Map<?, ?> pilihan = (Map<?, ?>) kantongKompatibel.get(0);
+        assertEquals("Asep Wibawa", pilihan.get("namaPendonor"));
+        String idKantong = String.valueOf(pilihan.get("idKantong"));
+        List<?> stok = (List<?>) bacaJson(panggil("GET", "/api/stock", admin, ""))
+                .get("produk");
+        String kantongTidakKompatibel = String.valueOf(stok.stream().map(Map.class::cast)
+                .filter(item -> "FFP".equals(item.get("jenisProduk"))
+                        && "TERSEDIA".equals(item.get("status")))
+                .findFirst().orElseThrow().get("idKantong"));
+
+        assertEquals(400, panggil("POST", "/api/distribution/process", admin,
+                "{\"idPermintaan\":\"" + idPermintaan + "\",\"idKantong\":[\""
+                        + kantongTidakKompatibel + "\"]}").statusCode());
+        assertEquals(400, panggil("POST", "/api/distribution/process", admin,
+                "{\"idPermintaan\":\"" + idPermintaan + "\",\"idKantong\":[\""
+                        + idKantong + "\",\"" + idKantong + "\"]}").statusCode());
+
+        HttpResponse<String> hasil = panggil("POST", "/api/distribution/process", admin,
+                "{\"idPermintaan\":\"" + idPermintaan + "\",\"idKantong\":[\""
+                        + idKantong + "\"]}");
+        assertEquals(200, hasil.statusCode(), hasil.body());
+        assertEquals(idPermintaan, bacaJson(hasil).get("idPermintaan"));
+        assertEquals(List.of(idKantong), bacaJson(hasil).get("idKantong"));
+        assertEquals("SEBAGIAN", bacaJson(hasil).get("status"));
+        assertEquals(1, ((Number) bacaJson(hasil).get("jumlahDialokasikan")).intValue());
+
+        assertEquals(403, panggil("GET",
+                "/api/distribution/requests/" + idPermintaan + "/candidates",
+                masukPetugasDonor(), "").statusCode());
+    }
+
+    @Test
+    void adminDapatMencadangkanManualDanKantongCadanganTidakDialokasikan() throws Exception {
+        String admin = masukAdmin();
+        List<?> produk = (List<?>) bacaJson(panggil("GET", "/api/stock", admin, ""))
+                .get("produk");
+        String idKantong = String.valueOf(produk.stream().map(Map.class::cast)
+                .filter(item -> "O_POSITIF".equals(item.get("golonganDarah"))
+                        && "PRC".equals(item.get("jenisProduk"))
+                        && "TERSEDIA".equals(item.get("status")))
+                .findFirst().orElseThrow().get("idKantong"));
+
+        HttpResponse<String> dicadangkan = panggil("POST",
+                "/api/stock/" + idKantong + "/reserve", admin, "{}");
+        assertEquals(200, dicadangkan.statusCode(), dicadangkan.body());
+        assertEquals("DICADANGKAN",
+                ((Map<?, ?>) bacaJson(dicadangkan).get("produk")).get("status"));
+        assertEquals(409, panggil("POST", "/api/stock/" + idKantong + "/reserve",
+                admin, "{}").statusCode());
+        assertEquals(403, panggil("POST", "/api/stock/" + idKantong + "/release-reservation",
+                masukPetugasDonor(), "{}").statusCode());
+
+        String petugasRs = masukPetugasRs();
+        HttpResponse<String> dibuat = panggil("POST", "/api/requests", petugasRs,
+                "{\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\","
+                        + "\"jumlah\":1,\"prioritas\":\"KRITIS\"}");
+        String idPermintaan = String.valueOf(bacaJson(dibuat).get("idPermintaan"));
+        HttpResponse<String> hasilDistribusi = panggil("POST", "/api/distribution/process",
+                admin, "{\"idPermintaan\":\"" + idPermintaan + "\"}");
+        assertEquals(200, hasilDistribusi.statusCode(), hasilDistribusi.body());
+        assertFalse(((List<?>) bacaJson(hasilDistribusi).get("idKantong")).contains(idKantong));
+
+        HttpResponse<String> dilepas = panggil("POST",
+                "/api/stock/" + idKantong + "/release-reservation", admin, "{}");
+        assertEquals(200, dilepas.statusCode(), dilepas.body());
+        assertEquals("TERSEDIA",
+                ((Map<?, ?>) bacaJson(dilepas).get("produk")).get("status"));
     }
 
     @Test

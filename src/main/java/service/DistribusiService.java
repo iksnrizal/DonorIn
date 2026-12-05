@@ -37,6 +37,28 @@ public class DistribusiService {
     }
     public synchronized HasilDistribusi prosesPermintaan(String idPermintaan,Admin admin)
             throws StokTidakCukupException{
+        return prosesPermintaan(idPermintaan,null,admin);
+    }
+    public synchronized HasilDistribusi prosesPermintaanDenganKantong(
+            String idPermintaan,List<String> idKantong,Admin admin)throws StokTidakCukupException{
+        if(idKantong==null||idKantong.isEmpty())
+            throw new IllegalArgumentException("Pilih sedikitnya satu kantong untuk distribusi");
+        if(new HashSet<>(idKantong).size()!=idKantong.size())
+            throw new IllegalArgumentException("ID kantong tidak boleh dipilih lebih dari satu kali");
+        return prosesPermintaan(idPermintaan,idKantong,admin);
+    }
+    public synchronized List<ProdukDarah> cariKantongKompatibel(String idPermintaan){
+        if(idPermintaan==null||idPermintaan.isBlank())
+            throw new IllegalArgumentException("ID permintaan wajib diisi");
+        PermintaanDarah permintaan=permintaanRepository.findById(idPermintaan)
+            .orElseThrow(()->new IllegalArgumentException("Permintaan tidak ditemukan"));
+        if(permintaan.getStatus()!=StatusPermintaan.MENUNGGU
+                &&permintaan.getStatus()!=StatusPermintaan.SEBAGIAN)
+            throw new IllegalArgumentException("Permintaan tidak berada dalam antrean");
+        return kandidatKompatibel(permintaan);
+    }
+    private HasilDistribusi prosesPermintaan(String idPermintaan,List<String> idKantongManual,
+                                              Admin admin)throws StokTidakCukupException{
         if(idPermintaan==null||idPermintaan.isBlank())
             throw new IllegalArgumentException("ID permintaan wajib diisi");
         Objects.requireNonNull(admin,"Admin wajib diisi");
@@ -44,21 +66,33 @@ public class DistribusiService {
             .orElseThrow(()->new IllegalArgumentException("Permintaan tidak ditemukan"));
         if(r.getStatus()!=StatusPermintaan.MENUNGGU&&r.getStatus()!=StatusPermintaan.SEBAGIAN)
             throw new IllegalArgumentException("Permintaan tidak berada dalam antrean");
+        int sisa=r.getSisaJumlah();
+        List<ProdukDarah> kandidat;
+        if(idKantongManual==null){
+            kandidat=kandidatKompatibel(r);
+        }else{
+            if(idKantongManual.size()>sisa)
+                throw new IllegalArgumentException("Jumlah kantong melebihi sisa kebutuhan permintaan");
+            Map<String,ProdukDarah> semuaProduk=new HashMap<>();
+            for(ProdukDarah produk:produkRepository.findAll())
+                semuaProduk.put(produk.getIdKantong(),produk);
+            kandidat=new ArrayList<>();
+            for(String idKantong:idKantongManual){
+                ProdukDarah produk=semuaProduk.get(idKantong);
+                if(produk==null)
+                    throw new IllegalArgumentException("Kantong darah tidak ditemukan: "+idKantong);
+                if(!cocokUntukPermintaan(produk,r))
+                    throw new IllegalArgumentException("Kantong "+idKantong
+                        +" tidak tersedia atau tidak kompatibel dengan permintaan");
+                kandidat.add(produk);
+            }
+        }
+        if(kandidat.isEmpty())
+            throw new StokTidakCukupException(r.getJenisProduk(),r.getGolonganDarah(),sisa);
         Connection c=null;
         try{
             c=database.getConnection();c.setAutoCommit(false);
-            List<ProdukDarah> kandidat=produkRepository.findAll().stream()
-                .filter(p->p.getStatus()==StatusKantong.TERSEDIA)
-                .filter(p->!p.isKedaluwarsa(LocalDate.now()))
-                .filter(p->p.getJenisProduk()==r.getJenisProduk())
-                .filter(p->r.getJenisProduk()==JenisProduk.PRC?p.isKompatibelDengan(r.getGolonganDarah()):
-                             p.getGolonganDarah().bisaMemberiPlasmaKe(r.getGolonganDarah()))
-                .sorted(Comparator.comparing((ProdukDarah p)->!p.getGolonganDarah().equals(r.getGolonganDarah()))
-                    .thenComparing(ProdukDarah::getTanggalKedaluwarsa))
-                .toList();
-            int sisa=r.getSisaJumlah();
-            if(kandidat.isEmpty())throw new StokTidakCukupException(r.getJenisProduk(),r.getGolonganDarah(),sisa);
-            int dialokasikan=Math.min(sisa,kandidat.size());
+            int dialokasikan=idKantongManual==null?Math.min(sisa,kandidat.size()):kandidat.size();
             List<String> idKantongDialokasikan=new ArrayList<>();
             for(int i=0;i<dialokasikan;i++){
                 ProdukDarah p=kandidat.get(i);
@@ -85,11 +119,26 @@ public class DistribusiService {
             antrean.removeIf(item->item.getIdPermintaan().equals(r.getIdPermintaan()));
             if(r.getStatus()!=StatusPermintaan.TERPENUHI)antrean.offer(r);
             return new HasilDistribusi(r,dialokasikan,idKantongDialokasikan);
-        }catch(StokTidakCukupException|SQLException e){
+        }catch(SQLException e){
             if(c!=null)try{c.rollback();}catch(SQLException gagalRollback){e.addSuppressed(gagalRollback);}
-            if(e instanceof StokTidakCukupException st)throw st;
             throw new RuntimeException("Gagal memproses distribusi",e);
         }finally{if(c!=null)try{c.close();}catch(SQLException ignore){}}
+    }
+    private List<ProdukDarah> kandidatKompatibel(PermintaanDarah permintaan){
+        return produkRepository.findAll().stream()
+            .filter(produk->cocokUntukPermintaan(produk,permintaan))
+            .sorted(Comparator.comparing((ProdukDarah produk)->
+                    !produk.getGolonganDarah().equals(permintaan.getGolonganDarah()))
+                .thenComparing(ProdukDarah::getTanggalKedaluwarsa))
+            .toList();
+    }
+    private boolean cocokUntukPermintaan(ProdukDarah produk,PermintaanDarah permintaan){
+        return produk.getStatus()==StatusKantong.TERSEDIA
+            &&!produk.isKedaluwarsa(LocalDate.now())
+            &&produk.getJenisProduk()==permintaan.getJenisProduk()
+            &&(permintaan.getJenisProduk()==JenisProduk.PRC
+                ?produk.isKompatibelDengan(permintaan.getGolonganDarah())
+                :produk.getGolonganDarah().bisaMemberiPlasmaKe(permintaan.getGolonganDarah()));
     }
     public synchronized PermintaanDarah tolakPermintaan(String idPermintaan,String alasan,Admin admin){
         if(idPermintaan==null||idPermintaan.isBlank())

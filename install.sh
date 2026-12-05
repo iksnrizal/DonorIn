@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${DONORIN_VERSION:-v0.1}"
+VERSION="${DONORIN_VERSION:-v1}"
 REPOSITORY='iksnrizal/DonorIn'
 
-if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+([.][0-9]+)?$ ]]; then
+if [[ ! "$VERSION" =~ ^v[0-9]+([.][0-9]+){0,2}$ ]]; then
     printf 'Versi tidak valid: %s\n' "$VERSION" >&2
     exit 1
 fi

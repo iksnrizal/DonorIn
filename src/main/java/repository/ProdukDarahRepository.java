@@ -4,7 +4,7 @@ import model.*;
 import util.PengelolaDatabase;
 import java.sql.*;
 import java.time.LocalDate;
-import java.util.ArrayList;import java.util.List;import java.util.Optional;
+import java.util.ArrayList;import java.util.LinkedHashMap;import java.util.List;import java.util.Map;import java.util.Optional;
 public class ProdukDarahRepository implements Repository<ProdukDarah>{
     private final PengelolaDatabase database;
     public ProdukDarahRepository(PengelolaDatabase database){this.database=database;}
@@ -19,13 +19,28 @@ public class ProdukDarahRepository implements Repository<ProdukDarah>{
             return ambilSemua(c);
         }catch(SQLException e){throw new IllegalStateException("Gagal mengambil produk darah",e);}
     }
+    public Map<String,String> findNamaPendonorByIdKantong(){
+        String sql="""
+            SELECT pd.id_kantong,p.nama
+            FROM produk_darah pd
+            JOIN sesi_donasi s ON s.id_sesi=pd.id_sesi
+            JOIN pendonor p ON p.id_pendonor=s.id_pendonor
+            """;
+        Map<String,String> pemilik=new LinkedHashMap<>();
+        try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement(sql);
+            ResultSet rs=ps.executeQuery()){
+            while(rs.next())pemilik.put(rs.getString("id_kantong"),rs.getString("nama"));
+        }catch(SQLException e){throw new IllegalStateException("Gagal mengambil nama pemilik kantong darah",e);}
+        return pemilik;
+    }
     public List<ProdukDarah> periksaKedaluwarsa(LocalDate hariIni){
         try(Connection c=database.getConnection();
             PreparedStatement ps=c.prepareStatement(
-                "UPDATE produk_darah SET status=? WHERE status=? AND tanggal_kedaluwarsa<=?")){
+                "UPDATE produk_darah SET status=? WHERE status IN (?,?) AND tanggal_kedaluwarsa<=?")){
             ps.setString(1,StatusKantong.KEDALUWARSA.name());
             ps.setString(2,StatusKantong.TERSEDIA.name());
-            ps.setString(3,hariIni.toString());
+            ps.setString(3,StatusKantong.DICADANGKAN.name());
+            ps.setString(4,hariIni.toString());
             ps.executeUpdate();
             return ambilSemua(c);
         }catch(SQLException e){throw new IllegalStateException("Gagal memperbarui status kedaluwarsa",e);}
@@ -38,6 +53,22 @@ public class ProdukDarahRepository implements Repository<ProdukDarah>{
             ps.setString(2,StatusKantong.KEDALUWARSA.name());
             return ps.executeUpdate();
         }catch(SQLException e){throw new IllegalStateException("Gagal membuang kantong kedaluwarsa",e);}
+    }
+    public boolean cadangkan(String idKantong,LocalDate hariIni){
+        return ubahStatus(idKantong,StatusKantong.TERSEDIA,StatusKantong.DICADANGKAN,
+            "tanggal_kedaluwarsa>?",hariIni.toString());
+    }
+    public boolean lepaskanCadangan(String idKantong,LocalDate hariIni){
+        return ubahStatus(idKantong,StatusKantong.DICADANGKAN,StatusKantong.TERSEDIA,
+            "tanggal_kedaluwarsa>?",hariIni.toString());
+    }
+    private boolean ubahStatus(String idKantong,StatusKantong dari,StatusKantong ke,
+                               String syaratTanggal,String tanggal){
+        String sql="UPDATE produk_darah SET status=? WHERE id_kantong=? AND status=? AND "+syaratTanggal;
+        try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement(sql)){
+            ps.setString(1,ke.name());ps.setString(2,idKantong);ps.setString(3,dari.name());
+            ps.setString(4,tanggal);return ps.executeUpdate()==1;
+        }catch(SQLException e){throw new IllegalStateException("Gagal mengubah status cadangan kantong",e);}
     }
     private List<ProdukDarah> ambilSemua(Connection koneksi)throws SQLException{
         List<ProdukDarah> semua=new ArrayList<>();

@@ -160,6 +160,7 @@ async function tampilanMasuk(){
       <p class="teks-bantu">Buat admin pertama di komputer ini. Tidak ada akun bawaan; data akun disimpan lokal.</p>
       <form id="formAdminAwal" class="grid-form">
         <div class="lapangan"><label for="setupNama">Nama</label><input id="setupNama" name="nama" required autocomplete="name"></div>
+        <div class="lapangan"><label for="setupUsername">Username</label><input id="setupUsername" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div>
         <div class="lapangan"><label for="setupTelepon">Nomor HP</label><input id="setupTelepon" name="telepon" type="tel" inputmode="tel" pattern="(?:\\+62|62|0)8[1-9][0-9]{7,10}" maxlength="16" required placeholder="08… atau +62…" autocomplete="tel" title="Gunakan format nomor HP Indonesia, misalnya 08 atau +62"></div>
         ${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}
         <div class="lapangan"><label for="setupPassword">Kata sandi (minimal 8 karakter)</label><input id="setupPassword" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
@@ -193,11 +194,11 @@ async function tampilanMasuk(){
         const data=Object.fromEntries(new FormData(event.currentTarget).entries());
         const admin=await panggil("/api/setup",{method:"POST",body:JSON.stringify(data)});
         await tampilanMasuk();
-        $("#id").value=admin.id;
+        $("#username").value=admin.username;
         $("#password").focus();
-        tampilkanToast(`Akun admin ${admin.id} berhasil dibuat. Silakan masuk.`);
+        tampilkanToast(`Akun admin ${admin.username} berhasil dibuat. Silakan masuk.`);
       }catch(error){
-        if(error.status===403||error.status===409){
+        if(error.status===403){
           await tampilanMasuk();
           tampilkanToast("Akun admin awal sudah dibuat. Silakan masuk.");
         }else tampilkanToast(error.message,"gagal");
@@ -211,7 +212,7 @@ async function tampilanMasuk(){
     <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
     <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div><p class="tagline">Setetes Darah, Sejuta Harapan.</p>
     <h1 id="judulMasuk" class="judul-halaman">Masuk ke DonorIn</h1><form id="formMasuk" class="grid-form">
-      <div class="lapangan"><label for="id">ID pengguna</label><input id="id" name="id" required autocomplete="username" placeholder="Masukkan ID pengguna"></div>
+      <div class="lapangan"><label for="username">Username</label><input id="username" name="username" required autocomplete="username" placeholder="Masukkan username"></div>
       <div class="lapangan"><label for="password">Kata sandi</label><input id="password" name="password" required type="password" autocomplete="current-password"></div>
       <button class="tombol" type="submit" style="grid-column:1/-1">Masuk</button>
     </form><p class="tautan-daftar">Belum punya akun? <button id="tautanDaftarPendonor" class="tautan" type="button">Daftar sebagai pendonor</button></p></section></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
@@ -223,7 +224,7 @@ async function tampilanMasuk(){
     event.preventDefault();
     const selesai=kunciAksi(event.currentTarget);if(!selesai)return;
     try{
-      const data=await panggil("/api/login",{method:"POST",body:JSON.stringify({id:$("#id").value,password:$("#password").value})});
+      const data=await panggil("/api/login",{method:"POST",body:JSON.stringify({username:$("#username").value,password:$("#password").value})});
       token=data.token;idPengguna=data.id;sessionStorage.setItem(tokenKey,token);sessionStorage.setItem("donorin.id",idPengguna);sessionStorage.setItem("donorin.peran",data.peran);
       nama=data.nama;peran=data.peran;menu=data.menu;
       if(data.wajibGantiKataSandi)tampilanGantiKataSandi(true);
@@ -240,8 +241,9 @@ function tampilanDaftarPendonor(){
     <p class="teks-bantu">Lengkapi profil dasar. Golongan darah dan data kesehatan belum diminta pada tahap pendaftaran.</p>
     <form id="formDaftarPendonor" class="grid-form">
       <div class="lapangan"><label for="namaPendaftar">Nama lengkap</label><input id="namaPendaftar" name="nama" required minlength="2" autocomplete="name"></div>
+      <div class="lapangan"><label for="usernamePendaftar">Username</label><input id="usernamePendaftar" name="username" type="text" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div>
       ${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:tanggalMinUsiaPendonor(),maks:tanggalMaksAdmin()})}
-      ${lapangan("jenisKelamin","Jenis kelamin","select","",'<option value="">Pilih jenis kelamin</option><option value="LAKI_LAKI">Laki-laki</option><option value="PEREMPUAN">Perempuan</option><option value="LAINNYA">Lainnya</option>')}
+      ${lapangan("jenisKelamin","Jenis kelamin","select","",'<option value="" disabled selected>Pilih jenis kelamin</option><option value="LAKI_LAKI">Laki-laki</option><option value="PEREMPUAN">Perempuan</option>')}
       <div class="lapangan"><label for="teleponPendaftar">Nomor HP</label><input id="teleponPendaftar" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>
       <div class="lapangan form-penuh"><label for="alamatPendaftar">Alamat</label><textarea id="alamatPendaftar" name="alamat" required minlength="3" autocomplete="street-address"></textarea></div>
       <div class="lapangan"><label for="passwordPendaftar">Kata sandi</label><input id="passwordPendaftar" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
@@ -263,11 +265,11 @@ function tampilanDaftarPendonor(){
         return;
       }
       const data=Object.fromEntries(new FormData(form).entries());
-      const pendaftar=await panggil("/api/donors/register",{method:"POST",body:JSON.stringify(data)});
+      await panggil("/api/donors/register",{method:"POST",body:JSON.stringify(data)});
       await tampilanMasuk();
-      $("#id").value=pendaftar.id;
+      $("#username").value=data.username;
       $("#password").focus();
-      tampilkanToast(`Akun pendonor ${pendaftar.id} berhasil dibuat. Silakan masuk.`);
+      tampilkanToast(`Akun pendonor ${data.username} berhasil dibuat. Silakan masuk dengan username tersebut.`);
     }catch(error){tampilkanToast(error.message,"gagal")}
     finally{selesai()}
   };
@@ -416,7 +418,7 @@ async function layarDasbor(){
 }
 async function layarPendonor(pendonorBaru=null){
   const d=await panggil("/api/donors");
-  const tabel=`<article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Jadwal</th></tr></thead><tbody>${d.pendonor.map(p=>`<tr><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Jadwal">${amanHtml(p.tanggalJadwal||"-")}</td></tr>`).join("")}</tbody></table></div></article>`;
+  const tabel=`<article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Username</th><th>Golongan</th><th>Telepon</th><th>Jadwal</th></tr></thead><tbody>${d.pendonor.map(p=>`<tr><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Username">${amanHtml(p.username||"-")}</td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Jadwal">${amanHtml(p.tanggalJadwal||"-")}</td></tr>`).join("")}</tbody></table></div></article>`;
   if(peran==="PENDONOR"){
     const p=d.pendonor[0];
     const tanggalJadwal=p.tanggalJadwal?new Intl.DateTimeFormat("id-ID",{dateStyle:"full"}).format(new Date(`${p.tanggalJadwal}T12:00:00`)):"";
@@ -438,19 +440,34 @@ async function layarPendonor(pendonorBaru=null){
   }
   const admin=peran==="ADMIN";
   const pengelolaPendonor=admin||peran==="PETUGAS_DONOR";
-  const barisPendonor=d.pendonor.map(p=>`<tr data-cari-pendonor="${amanHtml(`${p.id} ${p.nama}`.toLowerCase())}"><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Donor terakhir">${amanHtml(p.tanggalDonorTerakhir||"-")}</td><td data-label="Jumlah donor">${amanHtml(p.jumlahDonor)}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-aksi-pendonor="skrining" data-id="${amanHtml(p.id)}">Skrining</button>${pengelolaPendonor?`<button class="tombol sekunder" data-aksi-pendonor="edit" data-id="${amanHtml(p.id)}">Lengkapi / Edit</button>`:""}${admin?`<button class="tombol sekunder" data-aksi-pendonor="hapus" data-id="${amanHtml(p.id)}">Hapus</button>`:""}</div></td></tr>`).join("");
-  const kartuHasil=pendonorBaru?`<article class="kartu hasil-pendaftaran"><h2>Pendonor berhasil didaftarkan</h2><p><b>ID pendonor:</b> ${amanHtml(pendonorBaru.id)}</p><p><b>Kata sandi awal:</b> ${amanHtml(pendonorBaru.password)}</p><button id="mulaiSkriningPendonorBaru" class="tombol">Mulai skrining pendonor ini</button></article>`:"";
+  const barisPendonor=d.pendonor.map(p=>{
+    const sudahDonor=p.statusDonor==="SUDAH_DONOR";
+    const sudahSkrining=p.statusSkrining==="SUDAH_SCREENING";
+    return `<tr data-cari-pendonor="${amanHtml(`${p.id} ${p.nama} ${p.username||""}`.toLowerCase())}" data-status-donor="${amanHtml(p.statusDonor)}" data-status-skrining="${amanHtml(p.statusSkrining)}"><td data-label="Pendonor"><strong>${amanHtml(p.nama)}</strong><small>Username: ${amanHtml(p.username||"-")}</small><small>ID: ${amanHtml(p.id)}</small><small>HP: ${amanHtml(p.telepon)}</small></td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Riwayat donor"><span>Terakhir: ${amanHtml(p.tanggalDonorTerakhir||"-")}</span><span>Jumlah: ${amanHtml(p.jumlahDonor)}</span></td><td data-label="Status donor"><span class="badge ${sudahDonor?"status-aman":"status-peringatan"}">${sudahDonor?"Sudah donor":"Belum donor"}</span></td><td data-label="Status skrining"><span class="badge ${sudahSkrining?"status-aman":"status-peringatan"}">${sudahSkrining?"Sudah skrining":"Belum skrining"}</span></td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-aksi-pendonor="skrining" data-id="${amanHtml(p.id)}">Skrining</button>${pengelolaPendonor?`<button class="tombol sekunder" data-aksi-pendonor="edit" data-id="${amanHtml(p.id)}">Lengkapi / Edit</button>`:""}${admin?`<button class="tombol sekunder" data-aksi-pendonor="hapus" data-id="${amanHtml(p.id)}">Hapus</button>`:""}</div></td></tr>`;
+  }).join("");
+  const ringkasanStatus=[
+    ["Sudah donor",d.pendonor.filter(p=>p.statusDonor==="SUDAH_DONOR").length],
+    ["Belum donor",d.pendonor.filter(p=>p.statusDonor==="BELUM_DONOR").length],
+    ["Sudah skrining",d.pendonor.filter(p=>p.statusSkrining==="SUDAH_SCREENING").length],
+    ["Belum skrining",d.pendonor.filter(p=>p.statusSkrining==="BELUM_SCREENING").length]
+  ].map(([label,jumlah])=>`<article class="kartu kartu-status-pendonor"><h3>${amanHtml(label)}</h3><div class="stok-baris"><strong>${amanHtml(jumlah)}</strong></div></article>`).join("");
+  const kartuHasil=pendonorBaru?`<article class="kartu hasil-pendaftaran"><h2>Pendonor berhasil didaftarkan</h2><p><b>Username login:</b> ${amanHtml(pendonorBaru.username)}</p><p><b>ID pendonor:</b> ${amanHtml(pendonorBaru.id)}</p><p><b>Kata sandi awal:</b> ${amanHtml(pendonorBaru.password)}</p><button id="mulaiSkriningPendonorBaru" class="tombol">Mulai skrining pendonor ini</button></article>`:"";
   $("#konten").innerHTML=`
-    <h1 class="judul-halaman">Data Pendonor</h1>${kartuHasil}
-    <div class="grid-dua">
-      <article class="kartu">
-        <div class="lapangan pencarian-pendonor"><label for="cariPendonor">Cari nama atau ID pendonor</label><input id="cariPendonor" type="search" placeholder="Nama atau ID pendonor"></div>
-        <div class="tabel-wrap"><table class="tabel">
-          <thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Donor terakhir</th><th>Jumlah donor</th><th>Tindakan</th></tr></thead>
-          <tbody>${barisPendonor||'<tr><td colspan="7">Belum ada data pendonor.</td></tr>'}</tbody>
+    <h1 class="judul-halaman judul-data-pendonor">Data Pendonor</h1>${kartuHasil}
+    <div class="kartu-grid statistik-pendonor">${ringkasanStatus}</div>
+    <div class="grid-dua data-pendonor-layout">
+      <article class="kartu data-pendonor-daftar">
+        <div class="lapangan pencarian-pendonor"><label for="cariPendonor">Cari nama, ID, atau username pendonor</label><input id="cariPendonor" type="search" placeholder="Nama, ID, atau username"></div>
+        <div class="filter-stok filter-pendonor">
+          <div class="lapangan"><label for="filterStatusDonor">Filter status donor</label><select id="filterStatusDonor"><option value="" disabled selected>Semua status donor</option><option value="SUDAH_DONOR">Sudah donor</option><option value="BELUM_DONOR">Belum donor</option></select></div>
+          <div class="lapangan"><label for="filterStatusSkrining">Filter status skrining</label><select id="filterStatusSkrining"><option value="" disabled selected>Semua status skrining</option><option value="SUDAH_SCREENING">Sudah skrining</option><option value="BELUM_SCREENING">Belum skrining</option></select></div>
+        </div>
+        <div class="tabel-wrap"><table class="tabel tabel-pendonor">
+          <thead><tr><th>Pendonor</th><th>Golongan</th><th>Riwayat donor</th><th>Status donor</th><th>Status skrining</th><th>Tindakan</th></tr></thead>
+          <tbody>${barisPendonor||'<tr><td colspan="6">Belum ada data pendonor.</td></tr>'}</tbody>
         </table><p id="pendonorTidakDitemukan" hidden>Tidak ada pendonor yang cocok.</p></div>
       </article>
-      <article class="kartu"><h2>Daftarkan Pendonor</h2>
+      <article class="kartu data-pendonor-form"><h2>Daftarkan Pendonor</h2>
         <form id="formPendonor" class="grid-form">
           ${lapangan("nama","Nama","text","Nama lengkap")}
           ${lapangan("telepon","Nomor HP","tel","Nomor telepon Indonesia")}
@@ -468,25 +485,34 @@ async function layarPendonor(pendonorBaru=null){
   siapkanLihatSandi($("#formPendonor"));
   if(pendonorBaru)$("#mulaiSkriningPendonorBaru").onclick=async event=>{const selesai=kunciAksi(event.currentTarget);if(!selesai)return;await bukaTab("Skrining dan Donasi",pendonorBaru.id);selesai()};
   const inputCariPendonor=$("#cariPendonor");
+  const filterStatusDonor=$("#filterStatusDonor");
+  const filterStatusSkrining=$("#filterStatusSkrining");
   let pewaktuCariPendonor;
+  const terapkanFilterPendonor=()=>{
+    const cari=inputCariPendonor.value.trim().toLowerCase();
+    const statusDonor=filterStatusDonor.value,statusSkrining=filterStatusSkrining.value;
+    const baris=$$("[data-cari-pendonor]");
+    let terlihat=0;
+    for(const item of baris){
+      const cocok=item.dataset.cariPendonor.includes(cari)
+        &&(!statusDonor||item.dataset.statusDonor===statusDonor)
+        &&(!statusSkrining||item.dataset.statusSkrining===statusSkrining);
+      item.dataset.filterMatch=String(cocok);
+      if(cocok)terlihat++;
+    }
+    const badan=baris[0]?.parentElement,halamanTabel=badan?paginasiTabel.get(badan):null;
+    if(halamanTabel){halamanTabel.halaman=0;halamanTabel.render()}
+    $("#pendonorTidakDitemukan").hidden=d.pendonor.length===0||terlihat>0;
+  };
   inputCariPendonor.addEventListener("input",()=>{
     clearTimeout(pewaktuCariPendonor);
     pewaktuCariPendonor=setTimeout(()=>{
       if(!document.contains(inputCariPendonor))return;
-      const cari=inputCariPendonor.value.trim().toLowerCase();let terlihat=0;
-      const barisPendonor=$$("[data-cari-pendonor]");
-      const badan=barisPendonor[0]?.parentElement;
-      const halamanTabel=badan?paginasiTabel.get(badan):null;
-      barisPendonor.forEach(baris=>{
-        const cocok=baris.dataset.cariPendonor.includes(cari);
-        baris.dataset.filterMatch=String(cocok);
-        if(!halamanTabel)baris.hidden=!cocok;
-        if(cocok)terlihat++;
-      });
-      if(halamanTabel){halamanTabel.halaman=0;halamanTabel.render()}
-      $("#pendonorTidakDitemukan").hidden=terlihat>0;
+      terapkanFilterPendonor();
     },250);
   });
+  filterStatusDonor.addEventListener("change",terapkanFilterPendonor);
+  filterStatusSkrining.addEventListener("change",terapkanFilterPendonor);
   const pendonorPerId=new Map(d.pendonor.map(p=>[p.id,p]));
   $$("[data-aksi-pendonor]").forEach(tombol=>tombol.onclick=async event=>{
     const pemicu=event.currentTarget;
@@ -500,19 +526,19 @@ async function layarPendonor(pendonorBaru=null){
         tampilkanToast("Data pendonor dihapus");await layarPendonor();return;
       }
       const wadah=$("#formEditPendonor");
-      const pilihanGolongan=pendonor.golonganDarah?golonganPilihan(pendonor.golonganDarah):`<option value="" selected>Pilih golongan darah</option>${golonganPilihan()}`;
-      wadah.innerHTML=`<article class="kartu"><h2>Lengkapi / Edit Pendonor ${amanHtml(pendonor.id)}</h2><form id="formEditPendonorData" class="grid-form"><div class="lapangan"><label for="editNama">Nama</label><input id="editNama" name="nama" value="${amanHtml(pendonor.nama)}" required></div><div class="lapangan"><label for="editTelepon">Nomor HP</label><input id="editTelepon" name="telepon" type="tel" value="${amanHtml(pendonor.telepon)}" required></div><div class="lapangan"><label for="editGolonganDarah">Golongan darah</label><select id="editGolonganDarah" name="golonganDarah" required>${pilihanGolongan}</select></div><div class="lapangan"><label for="editBeratKg">Berat (kg)</label><input id="editBeratKg" name="beratKg" type="number" min="0.1" max="300" step="any" value="${amanHtml(pendonor.beratKg)}" required></div><div class="lapangan"><label for="editAlamat">Alamat</label><input id="editAlamat" name="alamat" value="${amanHtml(pendonor.alamat)}" required></div><div class="aksi" style="align-self:end"><button class="tombol">Simpan perubahan</button><button id="batalEditPendonor" class="tombol sekunder" type="button">Batal</button></div></form></article>`;
+      const pilihanGolongan=pendonor.golonganDarah?golonganPilihan(pendonor.golonganDarah):`<option value="" disabled selected>Pilih golongan darah</option>${golonganPilihan()}`;
+      wadah.innerHTML=`<article class="kartu"><h2>Lengkapi / Edit Pendonor ${amanHtml(pendonor.id)}</h2><form id="formEditPendonorData" class="grid-form"><div class="lapangan"><label for="editNama">Nama</label><input id="editNama" name="nama" value="${amanHtml(pendonor.nama)}" required></div><div class="lapangan"><label for="editUsername">Username pendonor (opsional)</label><input id="editUsername" name="username" value="${amanHtml(pendonor.username||"")}" minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" placeholder="3-30 huruf, angka, titik, _ atau -"></div><div class="lapangan"><label for="editTelepon">Nomor HP</label><input id="editTelepon" name="telepon" type="tel" value="${amanHtml(pendonor.telepon)}" required></div><div class="lapangan"><label for="editGolonganDarah">Golongan darah</label><select id="editGolonganDarah" name="golonganDarah" required>${pilihanGolongan}</select></div><div class="lapangan"><label for="editBeratKg">Berat (kg)</label><input id="editBeratKg" name="beratKg" type="number" min="0.1" max="300" step="any" value="${amanHtml(pendonor.beratKg)}" required></div><div class="lapangan"><label for="editAlamat">Alamat</label><input id="editAlamat" name="alamat" value="${amanHtml(pendonor.alamat)}" required></div><div class="aksi" style="align-self:end"><button class="tombol">Simpan perubahan</button><button id="batalEditPendonor" class="tombol sekunder" type="button">Batal</button></div></form></article>`;
       $("#batalEditPendonor").onclick=()=>wadah.replaceChildren();
       $("#formEditPendonorData").onsubmit=async e=>{
         e.preventDefault();const selesaiEdit=kunciAksi(e.currentTarget);if(!selesaiEdit)return;
-        try{const data=Object.fromEntries(new FormData(e.currentTarget).entries());await panggil(`/api/donors/${encodeURIComponent(id)}`,{method:"PUT",body:JSON.stringify(data)});tampilkanToast("Data pendonor diperbarui");await layarPendonor()}
+        try{const data=Object.fromEntries(new FormData(e.currentTarget).entries());if(!data.username)delete data.username;await panggil(`/api/donors/${encodeURIComponent(id)}`,{method:"PUT",body:JSON.stringify(data)});tampilkanToast("Data pendonor diperbarui");await layarPendonor()}
         catch(x){tampilkanToast(x.message,"gagal")}finally{selesaiEdit()}
       };
       wadah.scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}
   });
   siapkanDropdownTanggalLahir($("#formPendonor"));
-  $("#formPendonor").onsubmit=async e=>{e.preventDefault();if(!$("#tanggalLahir").value){tampilkanToast("Pilih tanggal lahir terlebih dahulu","gagal");$("#tanggalLahir-tampilan").focus();return}const selesai=kunciAksi(e.currentTarget);if(!selesai)return;const b=Object.fromEntries(new FormData(e.target).entries());b.password=String(b.password||"");try{const p=await panggil("/api/donors",{method:"POST",body:JSON.stringify(b)});tampilkanToast("Pendonor berhasil ditambahkan");await layarPendonor({id:p.id,password:b.password})}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
+  $("#formPendonor").onsubmit=async e=>{e.preventDefault();if(!$("#tanggalLahir").value){tampilkanToast("Pilih tanggal lahir terlebih dahulu","gagal");$("#tanggalLahir-tampilan").focus();return}const selesai=kunciAksi(e.currentTarget);if(!selesai)return;const b=Object.fromEntries(new FormData(e.target).entries());b.password=String(b.password||"");try{const p=await panggil("/api/donors",{method:"POST",body:JSON.stringify(b)});tampilkanToast(`Akun pendonor ${p.username} berhasil ditambahkan`);await layarPendonor({id:p.id,username:p.username,password:b.password})}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
 }
 async function layarJadwalDonor(){
   const d=await panggil("/api/schedules");
@@ -562,7 +588,7 @@ async function layarSkrining(idPendonorDipilih=""){
           <label for="cariPendonorSkrining">Cari pendonor (nama atau ID)</label>
           <input id="cariPendonorSkrining" type="search" placeholder="Nama atau ID pendonor">
           <label for="pendonorId">Pendonor</label>
-          <select id="pendonorId" name="pendonorId" required><option value="">Pilih pendonor</option>${opsiPendonor}</select>
+          <select id="pendonorId" name="pendonorId" required><option value="" disabled selected>Pilih pendonor</option>${opsiPendonor}</select>
         </div>
         ${lapangan("beratKg","Berat (kg)","number","Berat dalam kilogram")}
         ${lapangan("hemoglobin","Hemoglobin (g/dL)","number","Nilai pemeriksaan")}
@@ -596,7 +622,7 @@ async function layarSkrining(idPendonorDipilih=""){
     const teksCari=cari.value.trim().toLowerCase();
     const pilihanSebelumnya=pemilih.value;
     const cocok=pendonor.filter(p=>`${p.id} ${p.nama}`.toLowerCase().includes(teksCari));
-    pemilih.innerHTML=`<option value="">${cocok.length?"Pilih pendonor":"Pendonor tidak ditemukan"}</option>${cocok.map(p=>`<option value="${amanHtml(p.id)}">${amanHtml(p.id)} • ${amanHtml(p.nama)}</option>`).join("")}`;
+    pemilih.innerHTML=`<option value="" disabled selected>${cocok.length?"Pilih pendonor":"Pendonor tidak ditemukan"}</option>${cocok.map(p=>`<option value="${amanHtml(p.id)}">${amanHtml(p.id)} • ${amanHtml(p.nama)}</option>`).join("")}`;
     if(cocok.some(p=>p.id===pilihanSebelumnya))pemilih.value=pilihanSebelumnya;
     perbaruiInfoPendonor();
   }
@@ -663,7 +689,7 @@ async function layarStok(){
   ).join("");
   const ukuranHalaman=50;
   let halaman=0,pewaktuPencarian,produkTersaring=[];
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Stok Darah</h1><div class="aksi" style="margin-bottom:12px"><button id="ekspor" class="tombol">Ekspor CSV</button><button id="buang" class="tombol sekunder">Buang Kantong Kedaluwarsa</button></div><article class="kartu"><div class="filter-stok"><div class="lapangan"><label for="cariKantong">Cari ID kantong</label><input id="cariKantong" type="search" placeholder="BAG-0001"></div><div class="lapangan"><label for="filterGolongan">Golongan darah</label><select id="filterGolongan"><option value="">Semua golongan</option>${golonganPilihan()}</select></div><div class="lapangan"><label for="filterJenis">Jenis produk</label><select id="filterJenis"><option value="">Semua jenis</option><option value="PRC">${amanHtml(labelEnum("PRC"))}</option><option value="FFP">${amanHtml(labelEnum("FFP"))}</option></select></div><div class="lapangan"><label for="filterStatus">Status kantong</label><select id="filterStatus"><option value="TERSEDIA" selected>${amanHtml(labelEnum("TERSEDIA"))}</option><option value="">Semua status</option>${statusKantong.slice(1).map(status=>`<option value="${amanHtml(status)}">${amanHtml(labelEnum(status))}</option>`).join("")}</select></div></div><section class="ringkasan-stok"><h2>Jumlah kantong berdasarkan status</h2><div class="ringkasan-stok-grid">${ringkasan}</div></section><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID Kantong</th><th>Golongan</th><th>Jenis</th><th>Kedaluwarsa</th><th>Status</th></tr></thead><tbody id="barisStok"></tbody></table><p id="stokKosong" hidden>Tidak ada kantong yang sesuai dengan filter.</p></div><nav id="navigasiStok" class="navigasi-stok" aria-label="Navigasi halaman stok"><button id="stokSebelumnya" class="tombol sekunder" type="button">Sebelumnya</button><span id="halamanStok" aria-live="polite"></span><button id="stokBerikutnya" class="tombol sekunder" type="button">Berikutnya</button></nav></article>`;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Stok Darah</h1><div class="aksi" style="margin-bottom:12px"><button id="ekspor" class="tombol">Ekspor CSV</button><button id="buang" class="tombol sekunder">Buang Kantong Kedaluwarsa</button></div><article class="kartu"><div class="filter-stok"><div class="lapangan"><label for="cariKantong">Cari ID kantong</label><input id="cariKantong" type="search" placeholder="BAG-0001"></div><div class="lapangan"><label for="filterGolongan">Golongan darah</label><select id="filterGolongan"><option value="" disabled selected>Semua golongan</option>${golonganPilihan()}</select></div><div class="lapangan"><label for="filterJenis">Jenis produk</label><select id="filterJenis"><option value="" disabled selected>Semua jenis</option><option value="PRC">${amanHtml(labelEnum("PRC"))}</option><option value="FFP">${amanHtml(labelEnum("FFP"))}</option></select></div><div class="lapangan"><label for="filterStatus">Status kantong</label><select id="filterStatus"><option value="" disabled selected>Semua status</option>${statusKantong.map(status=>`<option value="${amanHtml(status)}">${amanHtml(labelEnum(status))}</option>`).join("")}</select></div></div><section class="ringkasan-stok"><h2>Jumlah kantong berdasarkan status</h2><div class="ringkasan-stok-grid">${ringkasan}</div></section><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID Kantong</th><th>Nama Pendonor</th><th>Golongan</th><th>Jenis</th><th>Kedaluwarsa</th><th>Status</th><th>Tindakan</th></tr></thead><tbody id="barisStok"></tbody></table><p id="stokKosong" hidden>Tidak ada kantong yang sesuai dengan filter.</p></div><nav id="navigasiStok" class="navigasi-stok" aria-label="Navigasi halaman stok"><button id="stokSebelumnya" class="tombol sekunder" type="button">Sebelumnya</button><span id="halamanStok" aria-live="polite"></span><button id="stokBerikutnya" class="tombol sekunder" type="button">Berikutnya</button></nav></article>`;
   const badanTabel=$("#barisStok");
   const renderHalamanStok=()=>{
     const cari=$("#cariKantong").value.trim().toLowerCase();
@@ -674,10 +700,32 @@ async function layarStok(){
     );
     const jumlahHalaman=Math.max(1,Math.ceil(produkTersaring.length/ukuranHalaman));
     halaman=Math.min(halaman,jumlahHalaman-1);
-    const baris=produkTersaring.slice(halaman*ukuranHalaman,(halaman+1)*ukuranHalaman).map(p=>
-      `<tr><td data-label="ID">${amanHtml(p.idKantong)}</td><td data-label="Golongan">${amanHtml(labelGolongan(p.golonganDarah))}</td><td data-label="Jenis">${amanHtml(labelEnum(p.jenisProduk))}</td><td data-label="Kedaluwarsa">${amanHtml(p.tanggalKedaluwarsa)}</td><td data-label="Status">${badgeStatus(p.status)}</td></tr>`
-    ).join("");
+    const baris=produkTersaring.slice(halaman*ukuranHalaman,(halaman+1)*ukuranHalaman).map(p=>{
+      const aksi=p.status==="TERSEDIA"
+        ?`<button class="tombol sekunder" type="button" data-aksi-cadangan="reserve" data-id-kantong="${amanHtml(p.idKantong)}">Cadangkan</button>`
+        :p.status==="DICADANGKAN"
+          ?`<button class="tombol sekunder" type="button" data-aksi-cadangan="release-reservation" data-id-kantong="${amanHtml(p.idKantong)}">Lepas cadangan</button>`
+          :"—";
+      return `<tr><td data-label="ID">${amanHtml(p.idKantong)}</td><td data-label="Nama pendonor">${amanHtml(p.namaPendonor||"-")}</td><td data-label="Golongan">${amanHtml(labelGolongan(p.golonganDarah))}</td><td data-label="Jenis">${amanHtml(labelEnum(p.jenisProduk))}</td><td data-label="Kedaluwarsa">${amanHtml(p.tanggalKedaluwarsa)}</td><td data-label="Status">${badgeStatus(p.status)}</td><td data-label="Tindakan">${aksi}</td></tr>`;
+    }).join("");
     badanTabel.innerHTML=baris;
+    badanTabel.querySelectorAll("[data-aksi-cadangan]").forEach(tombol=>{
+      tombol.onclick=async event=>{
+        const pemicu=event.currentTarget,selesai=kunciAksi(pemicu);
+        if(!selesai)return;
+        try{
+          const cadangkan=pemicu.dataset.aksiCadangan==="reserve";
+          const dikonfirmasi=await dialogKonfirmasi(cadangkan
+            ?"Cadangkan kantong darah ini? Kantong tidak akan dipakai untuk distribusi otomatis."
+            :"Lepaskan cadangan kantong darah ini?");
+          if(!dikonfirmasi)return;
+          const aksi=pemicu.dataset.aksiCadangan;
+          const hasil=await panggil(`/api/stock/${encodeURIComponent(pemicu.dataset.idKantong)}/${aksi}`,{method:"POST",body:"{}"});
+          tampilkanToast(hasil.pesan);
+          await layarStok();
+        }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
+      };
+    });
     $("#stokKosong").hidden=produkTersaring.length>0;
     $("#navigasiStok").hidden=produkTersaring.length<=ukuranHalaman;
     $("#halamanStok").textContent=`Halaman ${halaman+1} dari ${jumlahHalaman} • ${produkTersaring.length} kantong`;
@@ -755,9 +803,9 @@ async function layarStaf(){
   const rumahSakit=dataRumahSakit.rumahSakit||[];
   const rumahSakitPerId=new Map(rumahSakit.map(r=>[r.idRumahSakit,r.nama]));
   const labelPeran={ADMIN:"Admin",PETUGAS_DONOR:"Petugas Donor",PETUGAS_RS:"Petugas RS"};
-  const baris=(dataStaf.staf||[]).map(s=>`<tr><td data-label="ID">${amanHtml(s.idStaf)}</td><td data-label="Nama">${amanHtml(s.nama)}</td><td data-label="Telepon">${amanHtml(s.telepon)}</td><td data-label="Tanggal lahir">${amanHtml(s.tanggalLahir)}</td><td data-label="Peran">${amanHtml(labelPeran[s.peran]||s.peran)}</td><td data-label="Rumah sakit">${amanHtml(rumahSakitPerId.get(s.idRumahSakit)||"-")}</td><td data-label="Kata sandi">${s.wajibGantiKataSandi?'<span class="badge status-peringatan">Wajib diganti</span>':'<span class="badge status-aman">Aktif</span>'}</td><td data-label="Tindakan"><button class="tombol sekunder" data-edit-staf="${amanHtml(s.idStaf)}">Edit / Reset Kata Sandi</button></td></tr>`).join("");
-  const pilihanRumahSakit='<option value="">Pilih rumah sakit</option>'+rumahSakit.filter(r=>r.aktif).map(r=>`<option value="${amanHtml(r.idRumahSakit)}">${amanHtml(r.nama)}</option>`).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><p class="teks-bantu panduan-staf">Petugas Donor dan Petugas RS dibuat oleh Admin. Pendonor mendaftar sendiri dari halaman login.</p><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Kata sandi</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="8">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama lengkap</label><input id="namaStaf" name="nama" required minlength="2" autocomplete="name"></div><div class="lapangan"><label for="teleponStaf">Nomor HP</label><input id="teleponStaf" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}${lapangan("peran","Peran","select","",'<option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi sementara (minimal 8 karakter)</label><input id="kataSandiStaf" name="password" type="password" minlength="8" autocomplete="new-password" required></div><label class="pilihan-centang"><input id="wajibGantiKataSandi" name="wajibGantiKataSandi" type="checkbox" checked><span>Wajib ganti kata sandi saat login pertama</span></label><div class="aksi form-penuh"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  const baris=(dataStaf.staf||[]).map(s=>`<tr><td data-label="ID">${amanHtml(s.idStaf)}</td><td data-label="Nama">${amanHtml(s.nama)}</td><td data-label="Username">${amanHtml(s.username||"-")}</td><td data-label="Telepon">${amanHtml(s.telepon)}</td><td data-label="Tanggal lahir">${amanHtml(s.tanggalLahir)}</td><td data-label="Peran">${amanHtml(labelPeran[s.peran]||s.peran)}</td><td data-label="Rumah sakit">${amanHtml(rumahSakitPerId.get(s.idRumahSakit)||"-")}</td><td data-label="Kata sandi">${s.wajibGantiKataSandi?'<span class="badge status-peringatan">Wajib diganti</span>':'<span class="badge status-aman">Aktif</span>'}</td><td data-label="Tindakan"><button class="tombol sekunder" data-edit-staf="${amanHtml(s.idStaf)}">Edit / Reset Kata Sandi</button></td></tr>`).join("");
+  const pilihanRumahSakit='<option value="" disabled selected>Pilih rumah sakit</option>'+rumahSakit.filter(r=>r.aktif).map(r=>`<option value="${amanHtml(r.idRumahSakit)}">${amanHtml(r.nama)}</option>`).join("");
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><p class="teks-bantu panduan-staf">Admin dapat membuat akun Admin, Petugas Donor, dan Petugas RS. Pendonor mendaftar sendiri dari halaman login.</p><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Username</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Kata sandi</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="9">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama lengkap</label><input id="namaStaf" name="nama" required minlength="2" autocomplete="name"></div><div class="lapangan"><label for="usernameStaf">Username</label><input id="usernameStaf" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div><div class="lapangan"><label for="teleponStaf">Nomor HP</label><input id="teleponStaf" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}${lapangan("peran","Peran","select","",'<option value="" disabled selected>Pilih peran</option><option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option><option value="ADMIN">Admin</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi sementara (minimal 8 karakter)</label><input id="kataSandiStaf" name="password" type="password" minlength="8" autocomplete="new-password" required></div><label class="pilihan-centang"><input id="wajibGantiKataSandi" name="wajibGantiKataSandi" type="checkbox" checked><span>Wajib ganti kata sandi saat login pertama</span></label><div class="aksi form-penuh"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
   siapkanPaginasiTabel($("#konten"));
   siapkanLihatSandi($("#formStaf"));
   const form=$("#formStaf");
@@ -775,7 +823,7 @@ async function layarStaf(){
   kataSandiInput.addEventListener("input",ubahStatusCheckbox);
   const resetForm=()=>{
     $("#peran").disabled=false;
-    form.reset();$("#idStaf").value="";
+    form.reset();$("#idStaf").value="";$("#usernameStaf").required=true;
     $$("#peran option[data-edit-only]").forEach(option=>option.remove());
     $$("#idRumahSakit option[data-edit-only]").forEach(option=>option.remove());
     $("#judulFormStaf").textContent="Buat Akun Staf";
@@ -793,6 +841,8 @@ async function layarStaf(){
     if(!staf){selesai();return}
     $("#idStaf").value=staf.idStaf;
     $("#namaStaf").value=staf.nama;
+    $("#usernameStaf").value=staf.username||"";
+    $("#usernameStaf").required=false;
     $("#teleponStaf").value=staf.telepon;
     aturTanggalDropdown(form,staf.tanggalLahir);
     if(staf.peran==="ADMIN"&&!Array.from($("#peran").options).some(option=>option.value==="ADMIN")){
@@ -834,7 +884,7 @@ async function layarStaf(){
       const hasil=await panggil(id?`/api/staff/${encodeURIComponent(id)}`:"/api/staff",{
         method:id?"PUT":"POST",body:JSON.stringify(dataForm)
       });
-      tampilkanToast(id?`Data ${hasil.idStaf} diperbarui`:`Akun ${hasil.idStaf} berhasil dibuat. Catat ID ini.`);
+      tampilkanToast(id?`Data akun ${hasil.username} diperbarui`:`Akun ${hasil.username} berhasil dibuat. Gunakan username ini untuk login.`);
       resetForm();await layarStaf();
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   };
@@ -871,11 +921,52 @@ async function layarAntreanDistribusi(hasilProses=null){
     const statusStok=kurang
       ?`<span class="badge status-kritis">Stok kurang: ${amanHtml(tersedia)}/${amanHtml(sisa)} kantong kompatibel</span>`
       :`<span class="badge status-aman">Stok tersedia: ${amanHtml(tersedia)}/${amanHtml(sisa)} kantong kompatibel</span>`;
-    return `<tr><td data-label="#">${amanHtml(r.posisiAntrean)}</td><td data-label="Prioritas">${badgePrioritas(r.prioritas)}</td><td data-label="ID">${amanHtml(r.idPermintaan)}</td><td data-label="Rumah sakit">${amanHtml(r.rumahSakit)}</td><td data-label="Golongan">${amanHtml(labelGolongan(r.golonganDarah))}</td><td data-label="Jenis">${amanHtml(labelEnum(r.jenisProduk))}</td><td data-label="Terpenuhi/Jumlah">${amanHtml(r.jumlahTerpenuhi)}/${amanHtml(r.jumlah)}</td><td data-label="Status">${badgeStatus(r.status)}</td><td data-label="Stok">${statusStok}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-proses-permintaan="${amanHtml(r.idPermintaan)}">Proses</button><button class="tombol sekunder" data-tolak-permintaan="${amanHtml(r.idPermintaan)}">Tolak</button></div></td></tr>`;
+    return `<tr><td data-label="#">${amanHtml(r.posisiAntrean)}</td><td data-label="Prioritas">${badgePrioritas(r.prioritas)}</td><td data-label="ID">${amanHtml(r.idPermintaan)}</td><td data-label="Rumah sakit">${amanHtml(r.rumahSakit)}</td><td data-label="Golongan">${amanHtml(labelGolongan(r.golonganDarah))}</td><td data-label="Jenis">${amanHtml(labelEnum(r.jenisProduk))}</td><td data-label="Terpenuhi/Jumlah">${amanHtml(r.jumlahTerpenuhi)}/${amanHtml(r.jumlah)}</td><td data-label="Status">${badgeStatus(r.status)}</td><td data-label="Stok">${statusStok}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-proses-permintaan="${amanHtml(r.idPermintaan)}">Proses otomatis</button><button class="tombol sekunder" data-manual-permintaan="${amanHtml(r.idPermintaan)}">Distribusi manual</button><button class="tombol sekunder" data-tolak-permintaan="${amanHtml(r.idPermintaan)}">Tolak</button></div></td></tr>`;
   }).join("");
   const teratas=antrean.length>0;
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Antrean &amp; Distribusi</h1>${kartuHasil}<article class="kartu"><div class="aksi aksi-antrean"><h2>Antrean permintaan</h2><button id="prosesTeratas" class="tombol" ${teratas?"":"disabled"}>Proses teratas</button></div><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Posisi (#)</th><th>Prioritas</th><th>ID</th><th>Rumah sakit</th><th>Golongan</th><th>Jenis</th><th>Terpenuhi/Jumlah</th><th>Status</th><th>Ketersediaan stok</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="10">Belum ada permintaan dalam antrean.</td></tr>'}</tbody></table></div></article>`;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Antrean &amp; Distribusi</h1>${kartuHasil}<article class="kartu"><div class="aksi aksi-antrean"><h2>Antrean permintaan</h2><button id="prosesTeratas" class="tombol" ${teratas?"":"disabled"}>Proses teratas otomatis</button></div><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Posisi (#)</th><th>Prioritas</th><th>ID</th><th>Rumah sakit</th><th>Golongan</th><th>Jenis</th><th>Terpenuhi/Jumlah</th><th>Status</th><th>Ketersediaan stok</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="10">Belum ada permintaan dalam antrean.</td></tr>'}</tbody></table></div></article>`;
   siapkanPaginasiTabel($("#konten"));
+  async function bukaDistribusiManual(pemicu,idPermintaan){
+    const selesai=kunciAksi(pemicu);if(!selesai)return;
+    try{
+      const permintaan=antrean.find(r=>r.idPermintaan===idPermintaan);
+      if(!permintaan)throw new Error("Permintaan tidak lagi tersedia dalam antrean");
+      const dataKantong=await panggil(`/api/distribution/requests/${encodeURIComponent(idPermintaan)}/candidates`);
+      const kantong=dataKantong.kantong||[];
+      const sisa=permintaan.jumlah-permintaan.jumlahTerpenuhi;
+      const panel=document.createElement("article");
+      panel.id="panelDistribusiManual";
+      panel.className="kartu hasil-distribusi";
+      const pilihan=kantong.map(p=>`<tr><td data-label="Pilih"><input type="checkbox" data-pilih-kantong value="${amanHtml(p.idKantong)}" aria-label="Pilih kantong ${amanHtml(p.idKantong)}"></td><td data-label="ID kantong">${amanHtml(p.idKantong)}</td><td data-label="Pendonor">${amanHtml(p.namaPendonor||"-")}</td><td data-label="Golongan">${amanHtml(labelGolongan(p.golonganDarah))}</td><td data-label="Jenis">${amanHtml(labelEnum(p.jenisProduk))}</td><td data-label="Kedaluwarsa">${amanHtml(p.tanggalKedaluwarsa)}</td></tr>`).join("");
+      panel.innerHTML=`<h2>Distribusi manual — ${amanHtml(permintaan.idPermintaan)}</h2><p>${amanHtml(permintaan.rumahSakit)} meminta ${amanHtml(labelGolongan(permintaan.golonganDarah))} ${amanHtml(labelEnum(permintaan.jenisProduk))}. Pilih 1–${amanHtml(sisa)} kantong yang akan disalurkan. Distribusi sebagian diperbolehkan.</p><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Pilih</th><th>ID kantong</th><th>Pendonor</th><th>Golongan</th><th>Jenis</th><th>Kedaluwarsa</th></tr></thead><tbody>${pilihan||'<tr><td colspan="6">Tidak ada kantong tersedia yang kompatibel dengan permintaan ini.</td></tr>'}</tbody></table></div><form id="formDistribusiManual"><p id="jumlahKantongTerpilih" aria-live="polite">Terpilih 0 kantong.</p><div class="aksi"><button class="tombol" type="submit" ${kantong.length?"":"disabled"}>Distribusikan pilihan</button><button class="tombol sekunder" type="button" id="batalDistribusiManual">Batal</button></div></form>`;
+      $("#panelDistribusiManual")?.remove();
+      $("#konten").append(panel);
+      const checkbox= $$("[data-pilih-kantong]",panel);
+      const tombolSubmit=$("button[type=submit]",panel);
+      const perbaruiPilihan=()=>{
+        const jumlah=checkbox.filter(input=>input.checked).length;
+        $("#jumlahKantongTerpilih",panel).textContent=`Terpilih ${jumlah} kantong (maksimal ${sisa}).`;
+        for(const input of checkbox)input.disabled=!input.checked&&jumlah>=sisa;
+        tombolSubmit.disabled=jumlah===0;
+      };
+      checkbox.forEach(input=>input.addEventListener("change",perbaruiPilihan));
+      perbaruiPilihan();
+      $("#batalDistribusiManual",panel).onclick=()=>panel.remove();
+      $("#formDistribusiManual",panel).onsubmit=async event=>{
+        event.preventDefault();
+        const selesaiDistribusi=kunciAksi(tombolSubmit);if(!selesaiDistribusi)return;
+        try{
+          const idKantong=checkbox.filter(input=>input.checked).map(input=>input.value);
+          const hasil=await panggil("/api/distribution/process",{
+            method:"POST",body:JSON.stringify({idPermintaan,idKantong})
+          });
+          tampilkanToast(`Permintaan ${hasil.idPermintaan} diproses dengan kantong pilihan`);
+          await layarAntreanDistribusi(hasil);
+        }catch(e){tampilkanToast(e.message,"gagal")}finally{selesaiDistribusi()}
+      };
+      panel.scrollIntoView({behavior:"smooth",block:"start"});
+    }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
+  }
   async function prosesTombol(tombol,idPermintaan=null){
     const selesai=kunciAksi(tombol);if(!selesai)return;
     try{
@@ -888,6 +979,8 @@ async function layarAntreanDistribusi(hasilProses=null){
   if(teratas)$("#prosesTeratas").onclick=event=>prosesTombol(event.currentTarget);
   $$("[data-proses-permintaan]").forEach(tombol=>tombol.onclick=event=>
     prosesTombol(event.currentTarget,event.currentTarget.dataset.prosesPermintaan));
+  $$("[data-manual-permintaan]").forEach(tombol=>tombol.onclick=event=>
+    bukaDistribusiManual(event.currentTarget,event.currentTarget.dataset.manualPermintaan));
   $$("[data-tolak-permintaan]").forEach(tombol=>tombol.onclick=async event=>{
     const pemicu=event.currentTarget;
     const selesai=kunciAksi(pemicu);if(!selesai)return;
@@ -902,33 +995,51 @@ async function layarAntreanDistribusi(hasilProses=null){
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   });
 }
+function tujuanJejakPendonor(r){
+  if(r.namaRumahSakit){
+    const kota=r.kota?`, ${amanHtml(r.kota)}`:"";
+    const waktu=r.waktuDistribusi?` • ${amanHtml(r.waktuDistribusi)}`:"";
+    return `Disalurkan ke ${amanHtml(r.namaRumahSakit)}${kota}${waktu}`;
+  }
+  if(r.status==="DICADANGKAN")return "Dicadangkan; tujuan rumah sakit belum tercatat.";
+  if(r.status==="TERSEDIA")return "Masih tersedia; belum disalurkan.";
+  if(r.status==="KEDALUWARSA")return "Kedaluwarsa; tidak disalurkan.";
+  if(r.status==="DIBUANG")return "Dibuang; tidak disalurkan.";
+  return "Tujuan rumah sakit belum tercatat.";
+}
 async function layarRiwayat(jenis="donation"){
   const bolehRiwayatDonasi=peran==="ADMIN"||peran==="PETUGAS_DONOR"||peran==="PENDONOR";
-  const bolehRiwayatDistribusi=peran==="ADMIN"||peran==="PETUGAS_DONOR"||peran==="PETUGAS_RS";
+  const bolehRiwayatDistribusi=peran==="ADMIN"||peran==="PETUGAS_DONOR"||peran==="PETUGAS_RS"||peran==="PENDONOR";
   if(jenis==="donation"&&!bolehRiwayatDonasi)jenis="distribution";
   if(jenis==="distribution"&&!bolehRiwayatDistribusi)jenis="donation";
   const d=await panggil(`/api/history?type=${jenis}`);
   const riwayatKosong=d.riwayat.length===0;
+  const jejakPendonor=jenis==="distribution"&&peran==="PENDONOR";
   const catatan=d.riwayat.map(r=>jenis==="donation"
     ?`<li>${amanHtml(r.idSesi)} • ${amanHtml(r.tanggalSesi)} • ${amanHtml(r.pendonor)} (${amanHtml(r.idPendonor)})</li>`
-    :`<li>${amanHtml(r.waktuDistribusi)} • ${amanHtml(r.idKantong)} • Permintaan ${amanHtml(r.idPermintaan)} • ${amanHtml(labelGolongan(r.golonganDarah))} ${amanHtml(labelEnum(r.jenisProduk))}</li>`).join("");
+    :jejakPendonor
+      ?`<li><strong>${amanHtml(r.idKantong)}</strong> • Donasi ${amanHtml(r.tanggalDonasi)} • ${amanHtml(labelGolongan(r.golonganDarah))} ${amanHtml(labelEnum(r.jenisProduk))} • ${amanHtml(r.volumeMl)} ml • ${badgeStatus(r.status)}<br>${tujuanJejakPendonor(r)}</li>`
+      :`<li>${amanHtml(r.waktuDistribusi)} • ${amanHtml(r.idKantong)} • Permintaan ${amanHtml(r.idPermintaan)} • ${amanHtml(labelGolongan(r.golonganDarah))} ${amanHtml(labelEnum(r.jenisProduk))}</li>`).join("");
   const tombolDonasi=bolehRiwayatDonasi?`<button class="tombol ${jenis==="donation"?"":"sekunder"}" id="riwayatDonasi">Riwayat Donasi</button>`:"";
-  const tombolDistribusi=bolehRiwayatDistribusi?`<button class="tombol ${jenis==="distribution"?"":"sekunder"}" id="riwayatDistribusi">Riwayat Distribusi</button>`:"";
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Riwayat/Laporan</h1><div class="aksi" style="margin-bottom:12px">${tombolDonasi}${tombolDistribusi}</div><article class="kartu"><ul class="peringatan-daftar">${catatan}</ul>${riwayatKosong?'<div class="empty-state maskot-empty-wrapper"><div id="maskotRiwayatKosong" class="maskot-empty-state" hidden></div><p>Riwayat akan muncul setelah aktivitas donor atau distribusi tercatat.</p></div>':'<div id="maskotRiwayat" class="maskot-inline" hidden></div>'}</article>`;
+  const tombolDistribusi=bolehRiwayatDistribusi?`<button class="tombol ${jenis==="distribution"?"":"sekunder"}" id="riwayatDistribusi">${peran==="PENDONOR"?"Tujuan Donasi Saya":"Riwayat Distribusi"}</button>`:"";
+  const pesanKosong=jejakPendonor
+    ?"Belum ada kantong dari donasi Anda. Status dan tujuan rumah sakit akan tampil di sini setelah kantong diproses atau disalurkan."
+    :"Riwayat akan muncul setelah aktivitas donor atau distribusi tercatat.";
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Riwayat/Laporan</h1><div class="aksi" style="margin-bottom:12px">${tombolDonasi}${tombolDistribusi}</div><article class="kartu"><ul class="peringatan-daftar">${catatan}</ul>${riwayatKosong?`<div class="empty-state maskot-empty-wrapper"><div id="maskotRiwayatKosong" class="maskot-empty-state" hidden></div><p>${amanHtml(pesanKosong)}</p></div>`:'<div id="maskotRiwayat" class="maskot-inline" hidden></div>'}</article>`;
   if(riwayatKosong)tampilkanMaskotKosong($("#maskotRiwayatKosong"));
   else tampilMaskot($("#maskotRiwayat"),"maskot-peduli",{ukuran:"md"});
   if(bolehRiwayatDonasi)$("#riwayatDonasi").onclick=()=>layarRiwayat("donation");
   if(bolehRiwayatDistribusi)$("#riwayatDistribusi").onclick=()=>layarRiwayat("distribution");
 }
 function lapangan(nama,label,tipe="",placeholder="",pilihan="",batas={}){
-  if(pilihan)return `<div class="lapangan"><label for="${nama}">${label}</label><select id="${nama}" name="${nama}">${pilihan}</select></div>`;
+  if(pilihan)return `<div class="lapangan"><label for="${nama}">${label}</label><select id="${nama}" name="${nama}" required>${pilihan}</select></div>`;
   if(tipe==="date"){
     const min=batas.min||(nama==="tanggalLahir"?"1900-01-01":""),maks=batas.maks||(nama==="tanggalLahir"?tanggalHariIni():"");
     if(nama==="tanggalLahir"){
       return `<div class="lapangan pemilih-tanggal-lahir" data-min="${amanHtml(min)}" data-maks="${amanHtml(maks)}"><label for="${nama}-tampilan">${label}</label><div class="tanggal-dropdown">
-        <select id="${nama}-tampilan" data-tanggal-bagian="hari" aria-label="Tanggal lahir, tanggal" required><option value="">Tgl</option></select>
-        <select data-tanggal-bagian="bulan" aria-label="Tanggal lahir, bulan" required><option value="">Bulan</option></select>
-        <select data-tanggal-bagian="tahun" aria-label="Tanggal lahir, tahun" required><option value="">Tahun</option></select>
+        <select id="${nama}-tampilan" data-tanggal-bagian="hari" aria-label="Tanggal lahir, tanggal" required><option value="" disabled selected>Tgl</option></select>
+        <select data-tanggal-bagian="bulan" aria-label="Tanggal lahir, bulan" required><option value="" disabled selected>Bulan</option></select>
+        <select data-tanggal-bagian="tahun" aria-label="Tanggal lahir, tahun" required><option value="" disabled selected>Tahun</option></select>
         <input id="${nama}" name="${nama}" type="hidden" data-tanggal-nilai>
       </div></div>`;
     }
@@ -1042,10 +1153,10 @@ function siapkanDropdownTanggalLahir(konteks){
     const batasMaks=pembungkus.dataset.maks||tanggalHariIni();
     const tahunMin=Number(batasMin.slice(0,4));
     const tahunMaks=Number(batasMaks.slice(0,4));
-    tahun.innerHTML='<option value="">Tahun</option>'+Array.from(
+    tahun.innerHTML='<option value="" disabled selected>Tahun</option>'+Array.from(
       {length:tahunMaks-tahunMin+1},(_,indeks)=>tahunMaks-indeks
     ).map(angka=>`<option value="${angka}">${angka}</option>`).join("");
-    bulan.innerHTML='<option value="">Bulan</option>'+namaBulan.map((nama,indeks)=>
+    bulan.innerHTML='<option value="" disabled selected>Bulan</option>'+namaBulan.map((nama,indeks)=>
       `<option value="${indeks+1}">${nama}</option>`
     ).join("");
 
@@ -1063,7 +1174,7 @@ function siapkanDropdownTanggalLahir(konteks){
       const hariSebelum=hari.value;
       const tahunPilih=Number(tahun.value),bulanPilih=Number(bulan.value);
       const jumlahHari=tahunPilih&&bulanPilih?new Date(tahunPilih,bulanPilih,0).getDate():31;
-      hari.innerHTML='<option value="">Tgl</option>'+Array.from(
+      hari.innerHTML='<option value="" disabled selected>Tgl</option>'+Array.from(
         {length:jumlahHari},(_,indeks)=>indeks+1
       ).map(angka=>{
         const iso=`${tahunPilih||"0000"}-${String(bulanPilih||1).padStart(2,"0")}-${String(angka).padStart(2,"0")}`;

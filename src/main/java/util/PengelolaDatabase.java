@@ -4,6 +4,13 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /** Pengelola koneksi SQLite dan skema database. */
 public final class PengelolaDatabase {
@@ -33,14 +40,14 @@ public final class PengelolaDatabase {
                   tanggal_lahir TEXT NOT NULL, golongan_darah TEXT, berat_kg REAL,
                   tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
                   alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
-                  catatan_jadwal TEXT, hash_kata_sandi TEXT, jenis_kelamin TEXT,
+                  catatan_jadwal TEXT, hash_kata_sandi TEXT, jenis_kelamin TEXT, username TEXT,
                   id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)
                 )
             """);
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS staf (
                   id_staf TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
-                  tanggal_lahir TEXT NOT NULL, peran TEXT NOT NULL, hash_kata_sandi TEXT,
+                  username TEXT, tanggal_lahir TEXT NOT NULL, peran TEXT NOT NULL, hash_kata_sandi TEXT,
                   id_rumah_sakit TEXT, wajib_ganti_kata_sandi INTEGER NOT NULL DEFAULT 0
                 )
             """);
@@ -64,6 +71,9 @@ public final class PengelolaDatabase {
             if(!kolomAda(statement,"staf","wajib_ganti_kata_sandi")){
                 statement.executeUpdate("ALTER TABLE staf ADD COLUMN wajib_ganti_kata_sandi INTEGER NOT NULL DEFAULT 0");
             }
+            if(!kolomAda(statement,"staf","username")){
+                statement.executeUpdate("ALTER TABLE staf ADD COLUMN username TEXT");
+            }
             if(!kolomAda(statement,"pendonor","id_rumah_sakit")){
                 statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)");
             }
@@ -75,6 +85,9 @@ public final class PengelolaDatabase {
             }
             if(!kolomAda(statement,"pendonor","jenis_kelamin")){
                 statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN jenis_kelamin TEXT");
+            }
+            if(!kolomAda(statement,"pendonor","username")){
+                statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN username TEXT");
             }
             migrasikanProfilMedisOpsional(statement);
             statement.executeUpdate("""
@@ -97,6 +110,17 @@ public final class PengelolaDatabase {
                   hamil_atau_menyusui INTEGER NOT NULL,
                   FOREIGN KEY(id_sesi) REFERENCES sesi_donasi(id_sesi)
                 )
+            """);
+            statement.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS riwayat_skrining (
+                  id_skrining TEXT PRIMARY KEY, id_pendonor TEXT NOT NULL,
+                  tanggal_skrining TEXT NOT NULL,
+                  FOREIGN KEY(id_pendonor) REFERENCES pendonor(id_pendonor) ON DELETE CASCADE
+                )
+            """);
+            statement.executeUpdate("""
+                CREATE INDEX IF NOT EXISTS idx_riwayat_skrining_pendonor
+                ON riwayat_skrining(id_pendonor)
             """);
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS produk_darah (
@@ -128,11 +152,87 @@ public final class PengelolaDatabase {
                   FOREIGN KEY(diproses_oleh) REFERENCES staf(id_staf)
                 )
             """);
+            migrasikanUsernameAkun(koneksi);
+            statement.executeUpdate("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_staf_username_unik
+                ON staf(LOWER(username))
+                WHERE username IS NOT NULL AND TRIM(username)<>''
+            """);
+            statement.executeUpdate("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_pendonor_username_unik
+                ON pendonor(LOWER(username))
+                WHERE username IS NOT NULL AND TRIM(username)<>''
+            """);
+            statement.executeUpdate("""
+                CREATE TRIGGER IF NOT EXISTS trg_staf_username_unik_insert
+                BEFORE INSERT ON staf
+                WHEN NEW.username IS NOT NULL AND TRIM(NEW.username)<>''
+                  AND EXISTS(SELECT 1 FROM pendonor WHERE LOWER(username)=LOWER(NEW.username))
+                BEGIN SELECT RAISE(ABORT,'username sudah digunakan'); END
+            """);
+            statement.executeUpdate("""
+                CREATE TRIGGER IF NOT EXISTS trg_staf_username_unik_update
+                BEFORE UPDATE OF username ON staf
+                WHEN NEW.username IS NOT NULL AND TRIM(NEW.username)<>''
+                  AND EXISTS(SELECT 1 FROM pendonor WHERE LOWER(username)=LOWER(NEW.username))
+                BEGIN SELECT RAISE(ABORT,'username sudah digunakan'); END
+            """);
+            statement.executeUpdate("""
+                CREATE TRIGGER IF NOT EXISTS trg_pendonor_username_unik_insert
+                BEFORE INSERT ON pendonor
+                WHEN NEW.username IS NOT NULL AND TRIM(NEW.username)<>''
+                  AND EXISTS(SELECT 1 FROM staf WHERE LOWER(username)=LOWER(NEW.username))
+                BEGIN SELECT RAISE(ABORT,'username sudah digunakan'); END
+            """);
+            statement.executeUpdate("""
+                CREATE TRIGGER IF NOT EXISTS trg_pendonor_username_unik_update
+                BEFORE UPDATE OF username ON pendonor
+                WHEN NEW.username IS NOT NULL AND TRIM(NEW.username)<>''
+                  AND EXISTS(SELECT 1 FROM staf WHERE LOWER(username)=LOWER(NEW.username))
+                BEGIN SELECT RAISE(ABORT,'username sudah digunakan'); END
+            """);
             statement.executeUpdate("PRAGMA foreign_keys = ON");
         } catch (SQLException e) {
             throw new IllegalStateException("Gagal membuat skema SQLite: " + e.getMessage(), e);
         }
     }
+
+    private void migrasikanUsernameAkun(Connection koneksi) throws SQLException {
+            List<AkunTanpaUsername> akunTanpaUsername = new ArrayList<>();
+            Set<String> usernameTerpakai = new HashSet<>();
+            for (String[] tabel : new String[][]{{"staf", "id_staf"}, {"pendonor", "id_pendonor"}}) {
+                try (PreparedStatement ps = koneksi.prepareStatement(
+                        "SELECT " + tabel[1] + ",nama,username FROM " + tabel[0]);
+                     ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String username = rs.getString("username");
+                        if (username == null || username.isBlank()) {
+                            akunTanpaUsername.add(new AkunTanpaUsername(tabel[0], tabel[1],
+                                rs.getString(tabel[1]), rs.getString("nama")));
+                        } else {
+                            usernameTerpakai.add(username.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+            }
+            for (AkunTanpaUsername akun : akunTanpaUsername) {
+                String dasar = UsernamePengguna.slug(akun.nama());
+                String username = dasar;
+                for (int nomor = 2; usernameTerpakai.contains(username.toLowerCase(Locale.ROOT)); nomor++) {
+                    String akhiran = "." + nomor;
+                    username = dasar.substring(0, Math.min(dasar.length(), 30 - akhiran.length())) + akhiran;
+                }
+                try (PreparedStatement ps = koneksi.prepareStatement(
+                        "UPDATE " + akun.tabel() + " SET username=? WHERE " + akun.kolomId() + "=?")) {
+                    ps.setString(1, username);
+                    ps.setString(2, akun.id());
+                    ps.executeUpdate();
+                }
+                usernameTerpakai.add(username.toLowerCase(Locale.ROOT));
+            }
+        }
+
+    private record AkunTanpaUsername(String tabel, String kolomId, String id, String nama) {}
 
     private void migrasikanProfilMedisOpsional(Statement statement) throws SQLException {
         if(!kolomWajib(statement,"pendonor","golongan_darah")&&
@@ -148,16 +248,16 @@ public final class PengelolaDatabase {
               alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
               catatan_jadwal TEXT, hash_kata_sandi TEXT,
               id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit),
-              jenis_kelamin TEXT
+              jenis_kelamin TEXT, username TEXT
             )
         """);
         statement.executeUpdate("""
             INSERT INTO pendonor_baru(id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,
               berat_kg,tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,status_jadwal,
-              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin)
+              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin,username)
             SELECT id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,berat_kg,
               tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,status_jadwal,
-              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin
+              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin,username
             FROM pendonor
         """);
         statement.executeUpdate("DROP TABLE pendonor");

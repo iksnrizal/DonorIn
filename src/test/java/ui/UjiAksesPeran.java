@@ -17,12 +17,14 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class UjiAksesPeran {
     private Path berkas;
+    private PengelolaDatabase database;
     private HttpServer server;
     private HttpClient klien;
     private String dasar;
@@ -30,7 +32,7 @@ class UjiAksesPeran {
     @BeforeEach void siapkan() throws Exception {
         berkas=Files.createTempFile("donorin-akses-",".db");
         Files.deleteIfExists(berkas);
-        PengelolaDatabase database=new PengelolaDatabase(berkas.toString());
+        database=new PengelolaDatabase(berkas.toString());
         database.buatSkema();
         SeedDataUji.buatJikaKosong(database);
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -79,6 +81,44 @@ class UjiAksesPeran {
         assertEquals(200,panggil("POST","/api/donors/DNR-0001/schedule",token,"{\"tanggalJadwal\":\"2027-01-15\"}").statusCode());
     }
 
+    @Test void statusSkriningMerekamPemeriksaanMeskiPendonorBelumLayak() throws Exception {
+        String petugas=masuk("STF-0002",KredensialUji.PETUGAS_DONOR);
+        HttpResponse<String> awal=panggil("GET","/api/donors",petugas,"");
+        List<?> pendonorAwal=(List<?>)bacaJson(awal).get("pendonor");
+        Map<?,?> sudahDonor=((List<?>)bacaJson(awal).get("pendonor")).stream()
+            .map(Map.class::cast).filter(item->"DNR-0001".equals(item.get("id")))
+            .findFirst().orElseThrow();
+        assertEquals("SUDAH_DONOR",sudahDonor.get("statusDonor"));
+        Map<?,?> belumSkrining=pendonorAwal.stream().map(Map.class::cast)
+            .filter(item->"DNR-0002".equals(item.get("id"))).findFirst().orElseThrow();
+        assertEquals("BELUM_SCREENING",belumSkrining.get("statusSkrining"));
+
+        HttpResponse<String> hasilSkrining=panggil("POST","/api/screening",petugas,
+            "{\"pendonorId\":\"DNR-0002\",\"beratKg\":60,\"hemoglobin\":10,"
+                +"\"sistolik\":120,\"diastolik\":80,\"punyaPenyakitMenular\":false,"
+                +"\"sedangSakit\":false,\"hamilAtauMenyusui\":false}");
+        assertEquals(200,hasilSkrining.statusCode(),hasilSkrining.body());
+        assertEquals(Boolean.FALSE,bacaJson(hasilSkrining).get("layak"));
+
+        HttpResponse<String> akhir=panggil("GET","/api/donors",petugas,"");
+        Map<?,?> sudahSkrining=((List<?>)bacaJson(akhir).get("pendonor")).stream()
+            .map(Map.class::cast).filter(item->"DNR-0002".equals(item.get("id")))
+            .findFirst().orElseThrow();
+        assertEquals("SUDAH_SCREENING",sudahSkrining.get("statusSkrining"));
+
+        HttpResponse<String> donasiTidakLayak=panggil("POST","/api/donations",petugas,
+            "{\"pendonorId\":\"DNR-0003\",\"beratKg\":60,\"hemoglobin\":10,"
+                +"\"sistolik\":120,\"diastolik\":80,\"punyaPenyakitMenular\":false,"
+                +"\"sedangSakit\":false,\"hamilAtauMenyusui\":false}");
+        assertEquals(200,donasiTidakLayak.statusCode(),donasiTidakLayak.body());
+        assertEquals(Boolean.FALSE,bacaJson(donasiTidakLayak).get("layak"));
+        HttpResponse<String> daftarAkhir=panggil("GET","/api/donors",petugas,"");
+        Map<?,?> screeningLewatDonasi=((List<?>)bacaJson(daftarAkhir).get("pendonor")).stream()
+            .map(Map.class::cast).filter(item->"DNR-0003".equals(item.get("id")))
+            .findFirst().orElseThrow();
+        assertEquals("SUDAH_SCREENING",screeningLewatDonasi.get("statusSkrining"));
+    }
+
     @Test void pendonorSelaluBookingKeDonorInTanpaTerikatRumahSakit() throws Exception {
         String token=masuk("DNR-0001",KredensialUji.PENDONOR);
         HttpResponse<String> daftarLokasi=panggil("GET","/api/lokasi-donor",token,"");
@@ -114,6 +154,15 @@ class UjiAksesPeran {
             pernyataan.setInt(7,450);
             pernyataan.setString(8,"TERSEDIA");
             pernyataan.executeUpdate();
+            try(java.sql.Statement salin=koneksi.createStatement()){
+                assertEquals(1,salin.executeUpdate("""
+                    INSERT INTO produk_darah(id_kantong,id_sesi,jenis_produk,golongan_darah,
+                        tanggal_pengambilan,tanggal_kedaluwarsa,volume_ml,status)
+                    SELECT 'BAG-CADANGAN-KEDALUWARSA',id_sesi,jenis_produk,golongan_darah,
+                        tanggal_pengambilan,tanggal_kedaluwarsa,volume_ml,'DICADANGKAN'
+                    FROM produk_darah WHERE id_kantong='BAG-KEDALUWARSA'
+                    """));
+            }
         }
 
         HttpResponse<String> daftarAwal=panggil("GET","/api/stock",token,"");
@@ -125,6 +174,11 @@ class UjiAksesPeran {
             .filter(produk->"BAG-KEDALUWARSA".equals(produk.get("idKantong")))
             .findFirst().orElseThrow();
         assertEquals("KEDALUWARSA",kantongAwal.get("status"));
+        Map<?,?> cadanganKedaluwarsa=(Map<?,?>)produkAwal.stream()
+            .map(Map.class::cast)
+            .filter(produk->"BAG-CADANGAN-KEDALUWARSA".equals(produk.get("idKantong")))
+            .findFirst().orElseThrow();
+        assertEquals("KEDALUWARSA",cadanganKedaluwarsa.get("status"));
 
         HttpResponse<String> dibuang=panggil("POST","/api/stock/discard-expired",token,"{}");
         assertEquals(200,dibuang.statusCode());
@@ -163,10 +217,17 @@ class UjiAksesPeran {
     }
 
     private String masuk(String id,String sandi)throws Exception{
+        String username=id.startsWith("DNR-")
+            ?new repository.PendonorRepository(database).findById(id).orElseThrow().getUsername()
+            :new repository.StafRepository(database).findById(id).orElseThrow().getUsername();
         HttpResponse<String> response=panggil("POST","/api/login",null,
-            "{\"id\":\""+id+"\",\"password\":\""+sandi+"\"}");
+            "{\"username\":\""+username+"\",\"password\":\""+sandi+"\"}");
         assertEquals(200,response.statusCode(),response.body());
         return String.valueOf(((Map<?,?>)JsonReader.baca(response.body())).get("token"));
+    }
+
+    private Map<?,?> bacaJson(HttpResponse<String> response){
+        return (Map<?,?>)JsonReader.baca(response.body());
     }
 
     private HttpResponse<String> panggil(String metode,String path,String token,String body)throws Exception{

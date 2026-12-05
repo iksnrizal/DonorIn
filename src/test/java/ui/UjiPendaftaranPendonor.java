@@ -41,17 +41,63 @@ class UjiPendaftaranPendonor extends PembantuUjiDonorIn {
         String sandi=util.KredensialUji.AKUN_BARU;
         var respons=panggil("POST","/api/donors/register",null,"""
             {"nama":"Pendaftar Uji","telepon":"%s","tanggalLahir":"%s",
-             "jenisKelamin":"PEREMPUAN","alamat":"Alamat Uji","password":"%s"}
+             "jenisKelamin":"PEREMPUAN","username":"pendonor.uji","alamat":"Alamat Uji","password":"%s"}
             """.formatted(util.DataUji.nomorPonsel(),LocalDate.now().minusYears(25),sandi));
         assertEquals(200,respons.statusCode(),respons.body());
         var pendonor=bacaJson(respons);
         assertNull(pendonor.get("golonganDarah"));
         assertNull(pendonor.get("beratKg"));
+        assertEquals("pendonor.uji",pendonor.get("username"));
 
         var masuk=panggil("POST","/api/login",null,
-            "{\"id\":\""+pendonor.get("id")+"\",\"password\":\""+sandi+"\"}");
+            "{\"username\":\"PENDONOR.UJI\",\"password\":\""+sandi+"\"}");
         assertEquals(200,masuk.statusCode(),masuk.body());
         assertEquals("PENDONOR",bacaJson(masuk).get("peran"));
+        assertEquals(401,panggil("POST","/api/login",null,
+            "{\"username\":\""+pendonor.get("id")+"\",\"password\":\""+sandi+"\"}").statusCode());
+        var jenisKelaminTidakValid=panggil("POST","/api/donors/register",null,"""
+            {"nama":"Pendaftar Uji","telepon":"%s","tanggalLahir":"%s",
+             "jenisKelamin":"LAINNYA","username":"gender.invalid","alamat":"Alamat Uji","password":"%s"}
+            """.formatted(util.DataUji.nomorPonsel(),LocalDate.now().minusYears(25),sandi));
+        assertEquals(400,jenisKelaminTidakValid.statusCode());
+        assertTrue(jenisKelaminTidakValid.body().contains("Jenis kelamin harus"));
+    }
+
+    @Test
+    void akunPendonorLamaDapatDiberiUsernameDanAkunBaruTidakMasukDenganId() throws Exception {
+        String admin=masukAdmin();
+        var diperbarui=panggil("PUT","/api/donors/DNR-0001",admin,
+            "{\"username\":\"pendonor.lama\"}");
+        assertEquals(200,diperbarui.statusCode(),diperbarui.body());
+        assertEquals(200,panggil("POST","/api/login",null,
+            "{\"username\":\"pendonor.lama\",\"password\":\""+util.KredensialUji.PENDONOR+"\"}").statusCode());
+        assertEquals(401,panggil("POST","/api/login",null,
+            "{\"username\":\"DNR-0001\",\"password\":\""+util.KredensialUji.PENDONOR+"\"}").statusCode());
+    }
+
+    @Test
+    void usernamePendonorHarusUnikTanpaMembedakanHurufBesarKecil() throws Exception {
+        String data = """
+            {"nama":"Pendaftar Uji","telepon":"%s","tanggalLahir":"%s",
+             "jenisKelamin":"LAKI_LAKI","username":"pendonor.uji","alamat":"Alamat Uji","password":"%s"}
+            """.formatted(util.DataUji.nomorPonsel(),LocalDate.now().minusYears(25),
+                util.KredensialUji.AKUN_BARU);
+        assertEquals(200,panggil("POST","/api/donors/register",null,data).statusCode());
+        var duplikat=panggil("POST","/api/donors/register",null,
+            data.replace("pendonor.uji","PENDONOR.UJI"));
+        assertEquals(409,duplikat.statusCode());
+        assertTrue(duplikat.body().contains("Username sudah digunakan"));
+    }
+
+    @Test
+    void usernamePendonorTidakBolehMenggunakanUsernameAkunStaf() throws Exception {
+        var respons=panggil("POST","/api/donors/register",null,"""
+            {"nama":"Pendaftar Uji","telepon":"%s","tanggalLahir":"%s",
+             "jenisKelamin":"LAKI_LAKI","username":"ADMIN.UJI","alamat":"Alamat Uji","password":"%s"}
+            """.formatted(util.DataUji.nomorPonsel(),LocalDate.now().minusYears(25),
+                util.KredensialUji.AKUN_BARU));
+        assertEquals(409,respons.statusCode());
+        assertTrue(respons.body().contains("Username sudah digunakan"));
     }
 
     @Test

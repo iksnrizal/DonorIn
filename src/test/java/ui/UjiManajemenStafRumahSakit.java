@@ -14,6 +14,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
     @Test
+    void adminDapatMembuatAkunAdminTambahan() throws Exception {
+        String sandi = util.KredensialUji.AKUN_BARU;
+        var respons = panggil("POST", "/api/staff", masukAdmin(),
+            "{\"nama\":\"Admin Tambahan\",\"telepon\":\"" + util.DataUji.nomorPonsel() + "\","
+                + "\"username\":\"admin.tambahan\",\"tanggalLahir\":\"1990-06-12\",\"peran\":\"ADMIN\","
+                + "\"password\":\"" + sandi + "\"}");
+        assertEquals(200,respons.statusCode(),respons.body());
+        Map<?,?> admin = bacaJson(respons);
+        assertEquals("ADMIN",admin.get("peran"));
+        assertEquals(200,panggil("POST","/api/login",null,
+            "{\"username\":\"admin.tambahan\",\"password\":\"" + sandi + "\"}").statusCode());
+        assertEquals(401,panggil("POST","/api/login",null,
+            "{\"id\":\"" + admin.get("idStaf") + "\",\"password\":\"" + sandi + "\"}").statusCode());
+    }
+
+    @Test
+    void usernameStafTidakBolehMenggunakanUsernamePendonor() throws Exception {
+        var respons=panggil("POST","/api/staff",masukAdmin(),"""
+            {"nama":"Staf Baru","username":"ASEP.WIBAWA","telepon":"%s",
+             "tanggalLahir":"1995-06-12","peran":"PETUGAS_DONOR","password":"%s"}
+            """.formatted(util.DataUji.nomorPonsel(),util.KredensialUji.AKUN_BARU));
+        assertEquals(409,respons.statusCode());
+        assertTrue(respons.body().contains("Username sudah digunakan"));
+    }
+
+    @Test
     void fontLokalDisajikanDenganTipeKontenWebfont() throws Exception {
         HttpResponse<String> font = panggil("GET", "/fonts/Inter-latin.woff2", null, "");
         assertEquals(200, font.statusCode());
@@ -35,6 +61,7 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
         assertTrue(id.matches("STF-[0-9]{4}"));
         assertEquals("PETUGAS_RS", akun.get("peran"));
         assertEquals("HSP-0001", akun.get("idRumahSakit"));
+        assertNotNull(akun.get("username"));
         assertEquals(true, akun.get("wajibGantiKataSandi"));
         assertFalse(dibuat.body().contains("hash"));
         assertFalse(dibuat.body().contains(sandiAwal));
@@ -66,9 +93,9 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
         assertFalse(diperbarui.body().contains("hash"));
         assertFalse(diperbarui.body().contains(sandiBaru));
         assertEquals(200, panggil("POST", "/api/login", null,
-                "{\"id\":\"" + id + "\",\"password\":\"" + sandiBaru + "\"}").statusCode());
+                "{\"username\":\"" + akun.get("username") + "\",\"password\":\"" + sandiBaru + "\"}").statusCode());
         assertEquals(401, panggil("POST", "/api/login", null,
-                "{\"id\":\"" + id + "\",\"password\":\"" + sandiAwal + "\"}").statusCode());
+                "{\"id\":\"" + id + "\",\"password\":\"" + sandiBaru + "\"}").statusCode());
     }
 
     @Test
@@ -197,7 +224,7 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
                 +"\"konfirmasiKataSandi\":\""+sandiBaru+"\"}");
         assertEquals(200,berhasil.statusCode(),berhasil.body());
         assertEquals(200,panggil("POST","/api/login",null,
-            "{\"id\":\"STF-0001\",\"password\":\""+sandiBaru+"\"}").statusCode());
+            "{\"username\":\"admin.uji\",\"password\":\""+sandiBaru+"\"}").statusCode());
         assertEquals(401,panggil("POST","/api/login",null,
             "{\"id\":\"STF-0001\",\"password\":\""+util.KredensialUji.ADMIN+"\"}").statusCode());
     }

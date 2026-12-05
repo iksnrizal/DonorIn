@@ -8,6 +8,7 @@ import java.util.List;
 public abstract class Orang {
     private String id;
     private String nama;
+    private String username;
     private String telepon;
     private LocalDate tanggalLahir;
     private String hashKataSandi;
@@ -25,6 +26,12 @@ public abstract class Orang {
     public void setNama(String nama) {
         validateNama(nama);
         this.nama = nama.trim();
+    }
+    public String getUsername() { return username; }
+    public void setUsername(String username) {
+        if (username == null || !username.matches("[A-Za-z0-9._-]{3,30}"))
+            throw new IllegalArgumentException("Username harus terdiri dari 3-30 huruf, angka, titik, garis bawah, atau tanda hubung");
+        this.username = username.toLowerCase(java.util.Locale.ROOT);
     }
     public String getTelepon() { return telepon; }
     public void setTelepon(String telepon) {

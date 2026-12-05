@@ -69,9 +69,11 @@ class UjiSetupAwal extends PembantuUjiDonorIn {
         assertTrue(admin.verifikasiKataSandi(sandi));
 
         var login = panggil("POST", "/api/login", null,
-            "{\"id\":\"STF-0001\",\"password\":\"" + sandi + "\"}");
+            "{\"username\":\"admin.pertama\",\"password\":\"" + sandi + "\"}");
         assertEquals(200, login.statusCode(), login.body());
         assertEquals("ADMIN", bacaJson(login).get("peran"));
+        assertEquals(401,panggil("POST","/api/login",null,
+            "{\"id\":\"STF-0001\",\"password\":\""+sandi+"\"}").statusCode());
         assertEquals(Boolean.FALSE,
             bacaJson(panggil("GET", "/api/setup/status", null, "")).get("setupRequired"));
     }
@@ -123,7 +125,7 @@ class UjiSetupAwal extends PembantuUjiDonorIn {
     private String dataSetup(LocalDate tanggalLahir, String telepon,
                              String sandi, String konfirmasi) {
         return """
-            {"nama":"Admin Pertama","telepon":"%s","tanggalLahir":"%s",
+            {"nama":"Admin Pertama","username":"admin.pertama","telepon":"%s","tanggalLahir":"%s",
              "password":"%s","konfirmasiPassword":"%s"}
             """.formatted(telepon, tanggalLahir, sandi, konfirmasi);
     }

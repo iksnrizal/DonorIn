@@ -39,6 +39,14 @@ class UjiAlurSkriningDonasi extends PembantuUjiDonorIn {
         String idSesi = String.valueOf(bacaJson(donasi).get("idSesi"));
         assertEquals("SES-0002", idSesi);
 
+        HttpResponse<String> daftarPendonor = panggil("GET", "/api/donors", petugas, "");
+        assertEquals(200, daftarPendonor.statusCode(), daftarPendonor.body());
+        Map<?, ?> statusPendonor = ((List<?>) bacaJson(daftarPendonor).get("pendonor")).stream()
+                .map(Map.class::cast).filter(item -> "DNR-0001".equals(item.get("id")))
+                .findFirst().orElseThrow();
+        assertEquals("SUDAH_DONOR", statusPendonor.get("statusDonor"));
+        assertEquals("SUDAH_SCREENING", statusPendonor.get("statusSkrining"));
+
         HttpResponse<String> riwayat = panggil("GET", "/api/history?type=donation", petugas, "");
         assertEquals(200, riwayat.statusCode());
         List<?> daftarRiwayat = (List<?>) bacaJson(riwayat).get("riwayat");

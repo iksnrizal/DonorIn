@@ -118,9 +118,10 @@
   border-radius:13px;
   background:var(--putih);
   box-shadow:0 12px 28px rgba(31,41,51,.16);
-  scrollbar-color:var(--teks-sekunder) transparent;
-  scrollbar-width:thin;
+  scrollbar-width:none!important;
+  -ms-overflow-style:none!important;
 }
+.select-panel::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 .select-panel[hidden]{display:none}
 .select-option{
   display:flex;

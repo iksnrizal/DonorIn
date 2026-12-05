@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^v\d+\.\d+(\.\d+)?$')]
-    [string]$Version = 'v0.1'
+    [ValidatePattern('^v\d+(\.\d+){0,2}$')]
+    [string]$Version = 'v1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,7 +85,7 @@ if (-not $IsWindows -and $env:OS -ne 'Windows_NT') {
     throw 'Installer ini hanya mendukung Windows x64.'
 }
 if (-not [Environment]::Is64BitOperatingSystem) {
-    throw 'DonorIn v0.1 hanya tersedia untuk Windows x64.'
+    throw "DonorIn $Version hanya tersedia untuk Windows x64."
 }
 
 $javaHome = Find-Java25

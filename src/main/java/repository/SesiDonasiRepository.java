@@ -13,8 +13,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public class SesiDonasiRepository implements Repository<SesiDonasi> {
     private static final String QUERY_SESI = """
@@ -102,6 +104,21 @@ public class SesiDonasiRepository implements Repository<SesiDonasi> {
 
     public List<SesiDonasi> findAll() {
         return cari("", null);
+    }
+
+    public Set<String> findPendonorSudahDonor() {
+        Set<String> pendonor = new HashSet<>();
+        try (Connection koneksi = database.getConnection();
+             PreparedStatement pernyataan = koneksi.prepareStatement(
+                 "SELECT DISTINCT id_pendonor FROM sesi_donasi");
+             ResultSet hasil = pernyataan.executeQuery()) {
+            while (hasil.next()) {
+                pendonor.add(hasil.getString("id_pendonor"));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal mengambil status donasi pendonor", e);
+        }
+        return pendonor;
     }
 
     private List<SesiDonasi> cari(String kondisi, String id) {

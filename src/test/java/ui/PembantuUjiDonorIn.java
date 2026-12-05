@@ -7,6 +7,8 @@ import util.JsonReader;
 import util.KredensialUji;
 import util.PengelolaDatabase;
 import util.SeedDataUji;
+import repository.PendonorRepository;
+import repository.StafRepository;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -57,8 +59,11 @@ abstract class PembantuUjiDonorIn {
     }
 
     protected String masuk(String id, String sandi) throws Exception {
+        String username = id.startsWith("DNR-")
+                ? new PendonorRepository(database).findById(id).orElseThrow().getUsername()
+                : new StafRepository(database).findById(id).orElseThrow().getUsername();
         HttpResponse<String> respons = panggil("POST", "/api/login", null,
-                "{\"id\":\"" + id + "\",\"password\":\"" + sandi + "\"}");
+                "{\"username\":\"" + username + "\",\"password\":\"" + sandi + "\"}");
         return String.valueOf(bacaJson(respons).get("token"));
     }
 

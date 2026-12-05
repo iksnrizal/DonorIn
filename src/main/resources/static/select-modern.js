@@ -1,6 +1,5 @@
 const selectStates = new WeakMap();
 const nativeSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
-const SELECT_VALIDATION_MESSAGE = "Pilih opsi yang valid.";
 let selectSequence = 0;
 let openSelectState = null;
 
@@ -288,7 +287,7 @@ function enhanceSelect(selectEl) {
     const selected = Array.from(selectEl.options).find(option => option.selected) || null;
     const invalid = state.validationAttempted && !selectEl.validity.valid;
     error.hidden = !invalid;
-    error.textContent = invalid ? SELECT_VALIDATION_MESSAGE : "";
+    error.textContent = invalid ? selectValidationMessage(selectEl, state.labels[0]) : "";
     state.widget.classList.toggle("has-error", invalid);
     state.trigger.setAttribute("aria-required", String(selectEl.required));
     state.trigger.setAttribute("aria-invalid", String(invalid));
@@ -315,7 +314,10 @@ function enhanceSelect(selectEl) {
     state.trigger.classList.toggle("is-placeholder", Boolean(selected && selected.value === "" && selected.index === 0));
     state.trigger.disabled = disabled;
     state.panel.replaceChildren();
+    let displayedOptions = 0;
     options.forEach((option, index) => {
+      if (isPlaceholderOption(option)) return;
+      displayedOptions++;
       const row = document.createElement("button");
       row.id = `${state.panel.id}-option-${index}`;
       row.type = "button";
@@ -345,7 +347,7 @@ function enhanceSelect(selectEl) {
       row.addEventListener("click", () => state.choose(index));
       state.panel.append(row);
     });
-    if (!options.length) {
+    if (!displayedOptions) {
       const empty = document.createElement("span");
       empty.className = "select-empty";
       empty.textContent = "Tidak ada pilihan";
@@ -420,6 +422,17 @@ function enhanceSelect(selectEl) {
 
 function isOptionDisabled(option) {
   return Boolean(option && (option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled)));
+}
+
+function isPlaceholderOption(option) {
+  return isOptionDisabled(option) && option.value === "";
+}
+
+function selectValidationMessage(selectEl, labelElement) {
+  const label = labelElement
+    ? labelElement.textContent.trim()
+    : selectEl.getAttribute("aria-label");
+  return label ? `${label}: wajib dipilih.` : "Pilih opsi yang valid.";
 }
 
 function isYesNoSelect(selectEl) {
