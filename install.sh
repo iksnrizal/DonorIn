@@ -64,6 +64,13 @@ elif [[ "$ADOPTIUM_OS" == 'mac' ]] && [[ -x /usr/libexec/java_home ]]; then
     fi
 fi
 
+if [[ -z "$JAVA_BIN" && -d "$APP_DATA/runtime-25" ]]; then
+    INSTALLED_JAVA="$(find "$APP_DATA/runtime-25" -type f -path '*/bin/java' -print | head -n 1)"
+    if [[ -n "$INSTALLED_JAVA" ]] && is_java_25 "$INSTALLED_JAVA"; then
+        JAVA_BIN="$INSTALLED_JAVA"
+    fi
+fi
+
 if [[ -z "$JAVA_BIN" ]]; then
     printf 'JDK 25 tidak ditemukan; mengunduh Eclipse Temurin JDK 25 untuk %s/%s...\n' "$ADOPTIUM_OS" "$ADOPTIUM_ARCH"
     JDK_ARCHIVE="$WORK_DIR/jdk.tar.gz"
@@ -114,8 +121,8 @@ else
 fi
 tar -xzf "$WORK_DIR/source.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
 
-export JAVA_HOME
 JAVA_HOME="$(cd "$(dirname "$JAVA_BIN")/.." && pwd)"
+export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 printf 'Membangun DonorIn untuk sistem ini dengan JDK 25...\n'
 (
