@@ -28,11 +28,11 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
 | Keamanan akun | Admin pertama dibuat saat setup; staf wajib mengganti kata sandi sementara pada login pertama |
 | Tampilan | Tema siang/malam, gaya merah-putih, tipografi sistem modern, navigasi sticky berlatar solid, dan layout responsif |
-| Penggunaan awal | Database normal dimulai tanpa akun/data contoh; mode demo mengisi data contoh terkait tanpa kredensial bawaan |
+| Penggunaan awal | Database baru otomatis diisi data contoh terkait; Admin pertama tetap dibuat melalui setup lokal |
 
-## Rilis v1
+## Rilis v1.0.1
 
-DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v1 menyediakan JAR Windows x64 serta skrip installer Windows, Linux, dan macOS. Semua platform memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v1) untuk mengunduh aset rilis.
+DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v1.0.1 menyediakan JAR Windows x64 serta skrip installer Windows, Linux, dan macOS. Semua platform memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v1.0.1) untuk mengunduh aset rilis.
 
 ## Persyaratan
 
@@ -42,7 +42,7 @@ DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v1 menyediakan 
 
 ## Instalasi otomatis (Windows x64)
 
-Unduh `install.ps1` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1), lalu jalankan di PowerShell:
+Unduh `install.ps1` dari bagian **Assets** pada [rilis v1.0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v1.0.1), lalu jalankan di PowerShell:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -53,31 +53,31 @@ Installer memasang Microsoft OpenJDK 25 melalui `winget` jika diperlukan, mengun
 ## Instalasi manual (Windows x64)
 
 1. Pasang JDK 25 x64, misalnya dengan `winget install --id Microsoft.OpenJDK.25 --exact`, atau unduh dari [Microsoft Build of OpenJDK](https://learn.microsoft.com/java/openjdk/download).
-2. Unduh `DonorIn-v1-windows-x64.jar` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1).
+2. Unduh `DonorIn-v1.0.1-windows-x64.jar` dari bagian **Assets** pada [rilis v1.0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v1.0.1).
 3. Buka PowerShell di folder tempat JAR diunduh, lalu jalankan:
 
 ```powershell
 java -version
-java -jar .\DonorIn-v1-windows-x64.jar
+java -jar .\DonorIn-v1.0.1-windows-x64.jar
 ```
 
 Pastikan versi yang tercetak adalah 25. Jendela DonorIn akan terbuka dan database `donorin.db` dibuat pada folder kerja aplikasi.
 
 ## Instalasi otomatis (Linux/macOS)
 
-Unduh `install.sh` dari bagian **Assets** pada [rilis v1](https://github.com/iksnrizal/DonorIn/releases/tag/v1), lalu jalankan dari Terminal:
+Unduh `install.sh` dari bagian **Assets** pada [rilis v1.0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v1.0.1), lalu jalankan dari Terminal:
 
 ```bash
 chmod +x ./install.sh
 ./install.sh
 ```
 
-Skrip mendeteksi OS dan arsitektur, memasang JDK 25 di direktori pengguna jika belum tersedia, mengunduh sumber rilis v1, lalu membangun paket JavaFX khusus untuk platform tersebut. Di Linux skrip membuat launcher dan pintasan menu aplikasi; di macOS skrip membuat `DonorIn.app` di `~/Applications`. Instalasi memerlukan koneksi internet. Untuk repositori privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Linux memerlukan desktop grafis dan pustaka sistem yang dibutuhkan JavaFX/WebView, termasuk GTK 3.
+Skrip mendeteksi OS dan arsitektur, memasang JDK 25 di direktori pengguna jika belum tersedia, mengunduh sumber rilis v1.0.1, lalu membangun paket JavaFX khusus untuk platform tersebut. Di Linux skrip membuat launcher dan pintasan menu aplikasi; di macOS skrip membuat `DonorIn.app` di `~/Applications`. Instalasi memerlukan koneksi internet. Untuk repositori privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Linux memerlukan desktop grafis dan pustaka sistem yang dibutuhkan JavaFX/WebView, termasuk GTK 3.
 
 ## Instalasi manual (Linux/macOS)
 
 1. Pasang JDK 25 untuk OS dan arsitektur Anda. Pastikan `java -version` menampilkan versi 25.
-2. Clone repositori atau unduh sumber rilis v1. Dari folder proyek, bangun aplikasi pada komputer tempat aplikasi akan dijalankan:
+2. Clone repositori atau unduh sumber rilis v1.0.1. Dari folder proyek, bangun aplikasi pada komputer tempat aplikasi akan dijalankan:
 
 ```bash
 ./mvnw clean package
@@ -105,13 +105,8 @@ java -jar .\target\donorin.jar
 
 Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`. Jika database belum memiliki ADMIN, setup awal akan meminta nama, username, nomor HP Indonesia, tanggal lahir, kata sandi, dan konfirmasi kata sandi. Server menetapkan peran ADMIN dan menampilkan username setelah setup. Setup hanya dapat dilakukan dari komputer yang menjalankan aplikasi.
 
-Mode demo hanya aktif jika diminta secara eksplisit. Database demo terpisah diisi dengan 10 rumah sakit, 20 pendonor, jadwal donor, riwayat skrining/donasi, stok, permintaan, dan distribusi contoh. Akun Admin pertama tetap dibuat melalui setup lokal; tidak ada kata sandi atau akun login demo bawaan.
+Pada penggunaan pertama, database kosong otomatis diisi 10 rumah sakit, 20 pendonor, jadwal donor, riwayat skrining/donasi, stok, permintaan, dan distribusi contoh. Tidak ada akun Admin atau kata sandi bawaan; Admin pertama tetap dibuat melalui setup lokal. Database yang sudah berisi data tidak ditambahkan data contoh. Untuk memilih lokasi database sendiri, gunakan `--db <file>`; contoh `java -jar .\target\donorin.jar --db .\data\donorin.db`.
 
-```powershell
-java -jar .\target\donorin.jar --demo
-```
-
-Mode ini memakai database terpisah `donorin-demo.db` dan tidak membuat akun atau kata sandi bawaan. ADMIN pertama tetap harus dibuat melalui setup lokal. Untuk memilih lokasi database sendiri, gunakan `--db <file>`; contoh `java -jar .\target\donorin.jar --db .\data\donorin.db`. Database lama tidak dihapus atau diubah otomatis.
 ### Linux/macOS
 
 ```bash
@@ -137,7 +132,7 @@ Setelah masuk, Admin dapat membuat akun Admin, Petugas Donor, atau Petugas RS da
 
 - Performa WebView ditingkatkan dengan tabel stok berpaginasi (50 baris per halaman), indikator muat statis, pemuatan permintaan paralel, serta pembaruan status kedaluwarsa secara massal.
 - Daftar permintaan kini memakai satu kueri gabungan untuk data rumah sakit, menghindari kueri tambahan untuk setiap baris.
-- Mode demo menyediakan data contoh rumah sakit, pendonor, jadwal, donasi, stok, permintaan, dan distribusi; tidak menyisipkan kredensial login bawaan.
+- Database kosong otomatis mendapat data contoh rumah sakit, pendonor, jadwal, donasi, stok, permintaan, dan distribusi; tidak ada kredensial login bawaan.
 - Sesi yang kedaluwarsa mengarahkan pengguna kembali ke halaman masuk dan menampilkan pesan “Sesi berakhir, silakan masuk kembali”.
 - Label jenis produk, status, dan prioritas diterjemahkan hanya pada tampilan; nilai enum yang dikirim ke API tetap memakai format internal.
 - Tabel stok memfilter kantong tersedia secara bawaan dan merangkum jumlah menurut status. Riwayat ditampilkan sesuai peran.
@@ -148,11 +143,11 @@ Setelah masuk, Admin dapat membuat akun Admin, Petugas Donor, atau Petugas RS da
 - Navigasi utama tetap berlatar solid saat halaman digulir, sehingga konten di belakangnya tidak mengganggu keterbacaan.
 - Golongan darah ditampilkan dengan simbol, misalnya `AB+` dan `O-`. Nilai enum dan data yang dikirim ke API tetap memakai format internal yang sama.
 - Aset antarmuka dikirim dengan kebijakan `no-store` agar perubahan CSS dan JavaScript tidak tertahan oleh cache setelah aplikasi dimulai ulang.
-- Validasi rilis: `.\mvnw.cmd clean package` berhasil dan seluruh 80 tes lulus.
+- Validasi rilis: `.\mvnw.cmd clean package` berhasil dan seluruh 82 tes lulus.
 
 ## Data dan privasi
 
-Database SQLite mode normal `donorin-user.db` dibuat di folder kerja saat aplikasi dijalankan. Mode demo memakai `donorin-demo.db`; database lama `donorin.db` tetap dipertahankan dan dapat dipilih dengan `--db donorin.db`. Database dan hasil build di `target/` dikecualikan dari Git agar data lokal dan artefak mesin tidak ikut diunggah. Jangan commit data pribadi atau kredensial.
+Database SQLite bawaan `donorin-user.db` dibuat di folder kerja dan otomatis diisi data contoh hanya jika tabel utama masih kosong. Database yang telah berisi data dipertahankan. Database lama `donorin.db` tetap dapat dipilih dengan `--db donorin.db`. File database dan hasil build di `target/` dikecualikan dari Git agar data lokal dan artefak mesin tidak ikut diunggah. Jangan commit data pribadi atau kredensial.
 
 ## Membuka dari HP
 
@@ -173,7 +168,7 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 |---|---|---|
 | `POST` | `/api/login` | Masuk semua peran menggunakan username |
 | `POST` | `/api/account/password` | Mengganti kata sandi akun aktif setelah memverifikasi kata sandi lama |
-| `GET` | `/api/setup/status` | Status mode demo, kebutuhan setup admin, dan izin setup lokal |
+| `GET` | `/api/setup/status` | Status kebutuhan setup admin dan izin setup lokal |
 | `POST` | `/api/setup` | Membuat ADMIN pertama satu kali dari komputer lokal |
 | `GET` | `/api/session` | Informasi sesi aktif |
 | `GET` | `/api/dashboard` | Rekap dasbor |

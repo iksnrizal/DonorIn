@@ -24,7 +24,6 @@ public final class AplikasiDonorIn extends Application {
     public void start(Stage panggung) throws Exception {
         int portDiminta = 8080;
         String fileDatabase = null;
-        boolean modeDemo = false;
         var parameter = getParameters().getRaw();
         for (int i = 0; i < parameter.size(); i++) {
             if (parameter.get(i).equals("--port")) {
@@ -37,21 +36,17 @@ public final class AplikasiDonorIn extends Application {
                     throw new IllegalArgumentException("--db memerlukan lokasi file database");
                 }
                 fileDatabase = parameter.get(++i);
-            } else if (parameter.get(i).equals("--demo")) {
-                modeDemo = true;
+            } else {
+                throw new IllegalArgumentException("Parameter tidak dikenal: " + parameter.get(i));
             }
         }
 
         if (fileDatabase == null) {
-            fileDatabase = modeDemo ? "donorin-demo.db" : "donorin-user.db";
+            fileDatabase = "donorin-user.db";
         }
-        PengelolaDatabase database = new PengelolaDatabase(fileDatabase);
-        database.buatSkema();
-        if (modeDemo) {
-            SeedData.buatJikaKosong(database);
-        }
+        PengelolaDatabase database = siapkanDatabase(fileDatabase);
 
-        PelayanServer pengelolaPermintaan = new PelayanServer(database, modeDemo);
+        PelayanServer pengelolaPermintaan = new PelayanServer(database);
         try {
             pelayan = HttpServer.create(new InetSocketAddress("0.0.0.0", portDiminta), 0);
         } catch (BindException e) {
@@ -85,6 +80,13 @@ public final class AplikasiDonorIn extends Application {
         System.out.println("DonorIn berjalan di jendela desktop.");
         System.out.println("Akses lokal: " + alamatLokal);
         System.out.println("Akses dari HP: http://" + alamatIp + ":" + port);
+    }
+
+    static PengelolaDatabase siapkanDatabase(String fileDatabase) {
+        PengelolaDatabase database = new PengelolaDatabase(fileDatabase);
+        database.buatSkema();
+        SeedData.buatJikaKosong(database);
+        return database;
     }
 
     @Override

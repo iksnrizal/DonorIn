@@ -7,7 +7,7 @@
 3. Server memvalidasi data, menetapkan peran Admin, membuat ID internal, dan menyimpan kata sandi dalam bentuk hash dengan salt.
 4. Gunakan username yang ditampilkan untuk masuk. Setup awal ditolak setelah Admin tersedia.
 
-Tidak ada akun login atau kata sandi bawaan. Mode demo memuat data contoh untuk 10 rumah sakit, 20 pendonor, jadwal, donasi, stok, permintaan, dan distribusi; akun Admin tetap dibuat melalui setup lokal.
+Saat pertama kali dijalankan, database kosong otomatis diisi data contoh untuk 10 rumah sakit, 20 pendonor, jadwal, donasi, stok, permintaan, dan distribusi. Database yang sudah berisi data tidak ditambahkan data contoh. Tidak ada akun login atau kata sandi bawaan; akun Admin tetap dibuat melalui setup lokal.
 
 ## Pengelolaan rumah sakit
 

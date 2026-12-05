@@ -25,7 +25,7 @@ class UjiSetupAwal extends PembantuUjiDonorIn {
 
         Map<?, ?> status = bacaJson(respons);
         assertEquals(Boolean.TRUE, status.get("setupRequired"));
-        assertEquals(Boolean.FALSE, status.get("demoMode"));
+        assertFalse(status.containsKey("demoMode"));
         assertEquals(Boolean.TRUE, status.get("setupAllowed"));
     }
 

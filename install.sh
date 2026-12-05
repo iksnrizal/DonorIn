@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${DONORIN_VERSION:-v1}"
+VERSION="${DONORIN_VERSION:-v1.0.1}"
 REPOSITORY='iksnrizal/DonorIn'
 
 if [[ ! "$VERSION" =~ ^v[0-9]+([.][0-9]+){0,2}$ ]]; then

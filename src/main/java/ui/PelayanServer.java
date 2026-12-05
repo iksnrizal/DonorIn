@@ -19,7 +19,6 @@ import java.util.*;
 public class PelayanServer implements HttpHandler {
     private static final long MAKS_HARI_BOOKING = 60;
     private static final String ID_ADMIN_AWAL = "STF-0001";
-    private final boolean modeDemo;
     private final PendonorRepository pendonorRepository;
     private final StafRepository stafRepository;
     private final RumahSakitRepository rumahSakitRepository;
@@ -36,11 +35,6 @@ public class PelayanServer implements HttpHandler {
     private final Map<String,SesiPengguna> sesi=new java.util.concurrent.ConcurrentHashMap<>();
 
     public PelayanServer(PengelolaDatabase database){
-        this(database, false);
-    }
-
-    public PelayanServer(PengelolaDatabase database, boolean modeDemo){
-        this.modeDemo=modeDemo;
         pendonorRepository=new PendonorRepository(database);
         stafRepository=new StafRepository(database);
         rumahSakitRepository=new RumahSakitRepository(database);
@@ -90,7 +84,7 @@ public class PelayanServer implements HttpHandler {
 
     private Map<String,Object> statusSetup(HttpExchange exchange){
         boolean setupRequired=!adaAdmin();
-        return Map.of("demoMode",modeDemo,"setupRequired",setupRequired,
+        return Map.of("setupRequired",setupRequired,
             "setupAllowed",setupRequired&&permintaanDariLoopback(exchange));
     }
 

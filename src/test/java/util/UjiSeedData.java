@@ -20,9 +20,9 @@ class UjiSeedData {
     Path folderSementara;
 
     @Test
-    void seedDemoMemuatDataTerkaitDanIdempoten() throws Exception {
+    void seedDataAwalMemuatDataTerkaitDanIdempoten() throws Exception {
         PengelolaDatabase database =
-            new PengelolaDatabase(folderSementara.resolve("demo.db").toString());
+            new PengelolaDatabase(folderSementara.resolve("data-awal.db").toString());
         database.buatSkema();
 
         SeedData.buatJikaKosong(database);
@@ -45,6 +45,26 @@ class UjiSeedData {
              ResultSet hasil = pernyataan.executeQuery("PRAGMA foreign_key_check")) {
             assertFalse(hasil.next());
         }
+    }
+
+    @Test
+    void databaseYangSudahMemilikiDataTidakDitambahSeedOtomatis() throws Exception {
+        PengelolaDatabase database =
+            new PengelolaDatabase(folderSementara.resolve("existing.db").toString());
+        database.buatSkema();
+        try (Connection koneksi = database.getConnection();
+             Statement pernyataan = koneksi.createStatement()) {
+            pernyataan.executeUpdate("""
+                INSERT INTO pendonor(id_pendonor,nama,telepon,tanggal_lahir,alamat)
+                VALUES('DNR-EXISTING','Pendonor Existing','08990000001','1990-01-01','Alamat Existing')
+                """);
+        }
+
+        SeedData.buatJikaKosong(database);
+
+        assertEquals(1, jumlah(database, "pendonor"));
+        assertEquals(0, jumlah(database, "rumah_sakit"));
+        assertEquals(0, jumlah(database, "staf"));
     }
 
     @Test

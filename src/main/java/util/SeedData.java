@@ -11,7 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
-/** Data relasi contoh yang hanya digunakan pada mode demo. */
+/** Data contoh yang dimuat otomatis ke database baru. */
 public final class SeedData {
     private static final String ID_PETUGAS_DEMO = "STF-DEMO-DONOR";
 
@@ -49,9 +49,19 @@ public final class SeedData {
 
     private static boolean sudahDiisi(Connection koneksi) throws SQLException {
         try (PreparedStatement ps = koneksi.prepareStatement(
-                "SELECT 1 FROM rumah_sakit WHERE id_rumah_sakit='HSP-DEMO-01'")) {
+                """
+                SELECT EXISTS(SELECT 1 FROM rumah_sakit)
+                    OR EXISTS(SELECT 1 FROM staf)
+                    OR EXISTS(SELECT 1 FROM pendonor)
+                    OR EXISTS(SELECT 1 FROM sesi_donasi)
+                    OR EXISTS(SELECT 1 FROM skrining_kesehatan)
+                    OR EXISTS(SELECT 1 FROM riwayat_skrining)
+                    OR EXISTS(SELECT 1 FROM produk_darah)
+                    OR EXISTS(SELECT 1 FROM permintaan_darah)
+                    OR EXISTS(SELECT 1 FROM catatan_distribusi)
+                """)) {
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
+                return rs.next() && rs.getBoolean(1);
             }
         }
     }
