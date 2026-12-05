@@ -4,8 +4,9 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import util.JsonReader;
+import util.KredensialUji;
 import util.PengelolaDatabase;
-import util.SeedData;
+import util.SeedDataUji;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -23,13 +24,19 @@ abstract class PembantuUjiDonorIn {
     private HttpClient klien;
     private String dasar;
 
+    protected boolean gunakanDataDemo() {
+        return true;
+    }
+
     @BeforeEach
     void siapkanPeladenUji() throws Exception {
         berkas = Files.createTempFile("donorin-alur-", ".db");
         Files.deleteIfExists(berkas);
         database = new PengelolaDatabase(berkas.toString());
         database.buatSkema();
-        SeedData.buatJikaKosong(database);
+        if (gunakanDataDemo()) {
+            SeedDataUji.buatJikaKosong(database);
+        }
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         PelayanServer pengelola = new PelayanServer(database);
         server.createContext("/api", pengelola);
@@ -53,6 +60,26 @@ abstract class PembantuUjiDonorIn {
         HttpResponse<String> respons = panggil("POST", "/api/login", null,
                 "{\"id\":\"" + id + "\",\"password\":\"" + sandi + "\"}");
         return String.valueOf(bacaJson(respons).get("token"));
+    }
+
+    protected String masukAdmin() throws Exception {
+        return masuk("STF-0001", KredensialUji.ADMIN);
+    }
+
+    protected String masukPetugasDonor() throws Exception {
+        return masuk("STF-0002", KredensialUji.PETUGAS_DONOR);
+    }
+
+    protected String masukPetugasRs() throws Exception {
+        return masuk("STF-0003", KredensialUji.PETUGAS_RS);
+    }
+
+    protected String masukPendonor() throws Exception {
+        return masukPendonor("DNR-0001");
+    }
+
+    protected String masukPendonor(String id) throws Exception {
+        return masuk(id, KredensialUji.PENDONOR);
     }
 
     protected HttpResponse<String> panggil(String metode, String jalur, String token, String isi)

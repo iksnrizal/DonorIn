@@ -1,0 +1,88 @@
+:root{
+  --maskot-sm:64px;
+  --maskot-md:96px;
+  --maskot-lg:128px;
+}
+.maskot-slot[hidden]{display:none!important}
+.maskot-slot{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+  width:var(--maskot-md);
+  height:var(--maskot-md);
+  background:transparent;
+}
+.maskot-slot.maskot-ukuran-sm{width:var(--maskot-sm);height:var(--maskot-sm)}
+.maskot-slot.maskot-ukuran-md{width:var(--maskot-md);height:var(--maskot-md)}
+.maskot-slot.maskot-ukuran-lg{width:min(var(--maskot-lg),160px);height:min(var(--maskot-lg),160px)}
+.maskot-gambar{
+  --maskot-cermin:1;
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  background:transparent;
+  animation:maskotMasuk 240ms ease both;
+}
+.maskot-gambar.maskot-terbalik{--maskot-cermin:-1}
+.maskot-slot:not(.maskot-statis):not(.maskot-loading):not(.maskot-reaksi){
+  animation:maskotMelayang 3.6s ease-in-out 240ms infinite;
+}
+.maskot-slot.maskot-reaksi{animation:maskotKlik 560ms ease-in-out}
+.maskot-login{
+  position:fixed;
+  top:calc(50% - 64px);
+  left:calc(50% - 360px);
+  z-index:1;
+}
+.maskot-dasbor{margin-left:auto}
+.maskot-inline{margin:0 auto 12px}
+.maskot-toast{margin-left:10px}
+.maskot-loading{margin:8px auto 0}
+.maskot-empty-state{margin:8px auto}
+.maskot-result{margin:0 auto 8px}
+.dasbor-sapaan{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.dasbor-sapaan h1{margin:0;text-align:left}
+.dasbor-sapaan p{margin:4px 0 0;color:var(--warna-teks-sekunder)}
+.empty-state.maskot-empty-wrapper{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+}
+.empty-state.maskot-empty-wrapper>p{
+  margin:0;
+}
+.toast{display:flex;align-items:center}
+.toast-pesan{min-width:0}
+@keyframes maskotMasuk{
+  from{opacity:0;transform:scaleX(var(--maskot-cermin)) scale(.94)}
+  to{opacity:1;transform:scaleX(var(--maskot-cermin)) scale(1)}
+}
+@keyframes maskotMelayang{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-3px)}
+}
+@keyframes maskotKlik{
+  0%,100%{transform:translateY(0) rotate(0)}
+  25%{transform:translateY(-4px) rotate(-5deg)}
+  65%{transform:translateY(1px) rotate(4deg)}
+}
+@keyframes maskotMemuat{
+  0%,100%{transform:translateX(-12px) translateY(0)}
+  50%{transform:translateX(12px) translateY(-2px)}
+}
+@media(max-width:900px){
+  .maskot-login{
+    position:static;
+    margin:0 auto 8px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .maskot-slot,.maskot-gambar{animation:none!important}
+  .maskot-gambar{transform:scaleX(var(--maskot-cermin))}
+}
+.maskot-loading:not(.maskot-statis){animation:maskotMemuat 3.4s ease-in-out infinite}

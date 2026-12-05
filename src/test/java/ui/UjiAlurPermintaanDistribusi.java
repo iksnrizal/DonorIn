@@ -19,7 +19,7 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
     @Test
     void rumahSakitMengajukanPermintaanAdminMendistribusikanDanRiwayatTersimpan()
             throws Exception {
-        String petugasRs = masuk("STF-0003", "rs123");
+        String petugasRs = masukPetugasRs();
         HttpResponse<String> dibuat = panggil("POST", "/api/requests", petugasRs,
                 "{\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\","
                         + "\"jumlah\":1,\"prioritas\":\"KRITIS\","
@@ -33,7 +33,7 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
         assertTrue(permintaan.stream().map(Map.class::cast)
                 .anyMatch(item -> idPermintaan.equals(item.get("idPermintaan"))));
 
-        String admin = masuk("STF-0001", "admin123");
+        String admin = masukAdmin();
         HttpResponse<String> diproses = panggil("POST", "/api/distribution/process", admin, "");
         assertEquals(200, diproses.statusCode(), diproses.body());
         assertEquals("TERPENUHI", bacaJson(diproses).get("status"));
@@ -51,7 +51,7 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
 
     @Test
     void penolakanMenyimpanAlasanDanMengeluarkanPermintaanDariAntrean() throws Exception {
-        String petugasRs = masuk("STF-0003", "rs123");
+        String petugasRs = masukPetugasRs();
         HttpResponse<String> dibuat = panggil("POST", "/api/requests", petugasRs,
                 "{\"golonganDarah\":\"A_POSITIF\",\"jenisProduk\":\"PRC\","
                         + "\"jumlah\":2,\"prioritas\":\"DARURAT\"}");
@@ -59,11 +59,11 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
 
         assertEquals(403, panggil("POST", "/api/requests/" + id + "/reject", petugasRs,
                 "{\"alasan\":\"Stok tidak tersedia\"}").statusCode());
-        String petugasDonor = masuk("STF-0002", "petugas123");
+        String petugasDonor = masukPetugasDonor();
         assertEquals(403, panggil("POST", "/api/requests/" + id + "/reject", petugasDonor,
                 "{\"alasan\":\"Stok tidak tersedia\"}").statusCode());
 
-        String admin = masuk("STF-0001", "admin123");
+        String admin = masukAdmin();
         assertEquals(400, panggil("POST", "/api/requests/" + id + "/reject", admin,
                 "{\"alasan\":\"  \"}").statusCode());
         HttpResponse<String> ditolak = panggil("POST", "/api/requests/" + id + "/reject", admin,
@@ -90,7 +90,7 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
                 WHERE jenis_produk='PRC' AND golongan_darah='O_NEGATIF' AND status='TERSEDIA'
                 """);
         }
-        String petugasRs = masuk("STF-0003", "rs123");
+        String petugasRs = masukPetugasRs();
         HttpResponse<String> teratas = panggil("POST", "/api/requests", petugasRs,
                 "{\"golonganDarah\":\"O_NEGATIF\",\"jenisProduk\":\"PRC\","
                         + "\"jumlah\":1,\"prioritas\":\"KRITIS\"}");
@@ -100,7 +100,7 @@ class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
         String idTeratas = String.valueOf(bacaJson(teratas).get("idPermintaan"));
         String idDapatDiproses = String.valueOf(bacaJson(dapatDiproses).get("idPermintaan"));
 
-        String admin = masuk("STF-0001", "admin123");
+        String admin = masukAdmin();
         HttpResponse<String> posisiRs = panggil("GET", "/api/requests/queue", petugasRs, "");
         assertEquals(200, posisiRs.statusCode());
         Map<?, ?> barisTeratas = ((List<?>) bacaJson(posisiRs).get("antrean")).stream()

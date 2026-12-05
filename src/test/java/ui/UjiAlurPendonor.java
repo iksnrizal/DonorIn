@@ -12,9 +12,9 @@ class UjiAlurPendonor extends PembantuUjiDonorIn {
     @Test
     void pendonorMasukMengajukanJadwalDanMembacaProfilTersimpan() throws Exception {
         assertEquals(401, panggil("POST", "/api/login", null,
-                "{\"id\":\"DNR-0001\",\"password\":\"salah\"}").statusCode());
+                "{\"id\":\"DNR-0001\",\"password\":\"" + util.KredensialUji.buat() + "\"}").statusCode());
 
-        String token = masuk("DNR-0001", "pendonor123");
+        String token = masukPendonor();
         HttpResponse<String> sesi = panggil("GET", "/api/session", token, "");
         assertEquals(200, sesi.statusCode());
         assertEquals("PENDONOR", bacaJson(sesi).get("peran"));

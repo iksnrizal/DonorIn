@@ -1,0 +1,226 @@
+:root {
+  --select-hover: rgba(31, 41, 51, .05);
+  --select-active-bg: rgba(255, 51, 51, .1);
+  --select-active-text: var(--warna-utama-gelap);
+}
+[data-tema="malam"] {
+  --select-hover: rgba(255, 255, 255, .08);
+  --select-active-bg: rgba(255, 90, 90, .18);
+  --select-active-text: #FF9999;
+}
+
+.grid-form{gap:16px}
+.lapangan{gap:7px}
+.lapangan input:not([type="hidden"]),.lapangan textarea{
+  width:100%;
+  min-height:44px;
+  padding:10px 12px;
+  border:1px solid var(--garis);
+  border-radius:12px;
+  background:var(--putih);
+  color:var(--teks);
+  font:inherit;
+  transition:transform .16s ease,opacity .16s ease;
+}
+.lapangan textarea{min-height:100px;resize:vertical}
+.lapangan input::placeholder,.lapangan textarea::placeholder{color:var(--teks-sekunder);opacity:.72}
+.lapangan input[data-tanggal-tampilan]{padding-right:52px}
+.lapangan input:focus-visible,.lapangan textarea:focus-visible{
+  border-color:var(--warna-utama);
+  outline:2px solid rgba(255,51,51,.2);
+  outline-offset:1px;
+}
+
+.select-native-source{
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  clip-path:inset(50%)!important;
+  white-space:nowrap!important;
+}
+.select-native-hidden{
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  padding:0!important;
+  margin:-1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  clip-path:inset(50%)!important;
+  white-space:nowrap!important;
+  border:0!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+.select-widget{position:relative;width:100%;min-width:0;font:inherit}
+.select-widget.is-open{z-index:1000}
+.select-trigger{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:0 12px;
+  border:1px solid var(--garis);
+  border-radius:12px;
+  background:var(--putih);
+  color:var(--teks);
+  font:inherit;
+  text-align:left;
+  transition:transform .16s ease,opacity .16s ease;
+}
+.select-trigger:hover:not(:disabled){border-color:var(--teks-sekunder)}
+.select-trigger:focus-visible{
+  border-color:var(--warna-utama);
+  outline:2px solid rgba(255,51,51,.2);
+  outline-offset:1px;
+}
+.select-widget.is-open .select-trigger{
+  border-color:var(--warna-utama);
+  outline:2px solid rgba(255,51,51,.2);
+  outline-offset:1px;
+}
+.select-trigger:disabled{cursor:not-allowed;opacity:.62}
+.select-trigger.is-placeholder .select-value{color:var(--teks-sekunder)}
+.select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.select-chevron{
+  width:16px;
+  height:16px;
+  flex:0 0 16px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.7;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  transition:transform .18s ease;
+}
+.select-widget.is-open .select-chevron{transform:rotate(180deg)}
+.select-panel{
+  position:fixed;
+  top:12px;
+  left:12px;
+  z-index:2000;
+  width:auto;
+  width:max-content;
+  min-width:120px;
+  min-width:max(var(--select-trigger-width,100%),120px);
+  max-width:calc(100vw - 24px);
+  max-height:min(240px,calc(100vh - 24px));
+  padding:5px;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border:1px solid var(--garis);
+  border-radius:13px;
+  background:var(--putih);
+  box-shadow:0 12px 28px rgba(31,41,51,.16);
+  scrollbar-color:var(--teks-sekunder) transparent;
+  scrollbar-width:thin;
+}
+.select-panel[hidden]{display:none}
+.select-option{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-height:42px;
+  padding:10px 11px;
+  border:0;
+  border-radius:9px;
+  background:transparent;
+  color:var(--teks);
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.select-option:hover:not(:disabled),.select-option.is-active{background:var(--select-hover)}
+.select-option[aria-selected="true"]{
+  background:var(--select-active-bg);
+  color:var(--select-active-text);
+  font-weight:600;
+}
+.select-option:focus-visible{outline:2px solid rgba(255,51,51,.28);outline-offset:-2px}
+.select-option:disabled{color:var(--teks-sekunder);cursor:not-allowed;opacity:.58}
+.select-option-label{
+  min-width:0;
+  overflow:hidden;
+  overflow-wrap:normal;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  word-break:normal;
+}
+.select-option-check{
+  width:17px;
+  height:17px;
+  flex:0 0 17px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  opacity:0;
+}
+.select-option[aria-selected="true"] .select-option-check{opacity:1}
+.select-empty{display:block;padding:11px;color:var(--teks-sekunder)}
+.select-validation-message{display:block;margin:5px 2px 0;color:var(--warna-kritis);font-size:13px}
+.select-validation-message[hidden]{display:none}
+.select-widget.has-error .select-trigger,.select-widget.has-error .select-segmented{border-color:var(--warna-kritis)}
+
+.select-segmented{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;
+  width:100%;
+  min-height:44px;
+  padding:4px;
+  border:1px solid var(--garis);
+  border-radius:12px;
+  background:var(--putih);
+}
+.select-segment{
+  min-width:0;
+  min-height:34px;
+  padding:6px 10px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--teks-sekunder);
+  font:inherit;
+  cursor:pointer;
+  transition:transform .16s ease,opacity .16s ease;
+}
+.select-segment[aria-checked="true"]{
+  background:var(--select-active-bg);
+  color:var(--select-active-text);
+  font-weight:700;
+}
+.select-segment:hover:not(:disabled){background:var(--select-hover);color:var(--teks)}
+.select-segment[aria-checked="true"]:hover:not(:disabled){background:var(--select-active-bg);color:var(--select-active-text)}
+.select-segment:focus-visible{outline:2px solid rgba(255,51,51,.28);outline-offset:1px}
+.select-segment:disabled{cursor:not-allowed;opacity:.55}
+
+.kalender-kepala .select-widget{min-width:0}
+.kalender-kepala .select-trigger{
+  height:38px;
+  min-height:38px;
+  padding:0 7px;
+  border-radius:10px;
+  font-size:14px;
+}
+.kalender-kepala .select-chevron{width:16px;height:16px;flex-basis:16px}
+.select-panel-calendar{font-size:14px}
+.select-panel-calendar .select-option{min-height:36px;padding:8px}
+.kalender-kepala .select-validation-message{display:none}
+
+@media(max-width:600px){
+  .lapangan input:not([type="hidden"]),.lapangan textarea,.select-trigger{width:100%}
+  .select-panel{max-height:min(240px,50vh)}
+}
+@media(prefers-reduced-motion:reduce){
+  .select-trigger,.select-chevron,.select-segment{transition:none}
+}

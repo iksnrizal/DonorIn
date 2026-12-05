@@ -9,6 +9,9 @@ import java.util.*;
 public class StokService {
     private final ProdukDarahRepository produkRepository;
     public StokService(ProdukDarahRepository produkRepository){this.produkRepository=produkRepository;}
+    public static String statusStok(int jumlah){
+        return jumlah==0?"Habis":jumlah<5?"Kritis":"Cukup";
+    }
     public EnumMap<GolonganDarah,Integer> getRekapStok(){
         EnumMap<GolonganDarah,Integer> rekap=new EnumMap<>(GolonganDarah.class);
         for(GolonganDarah g:GolonganDarah.values())rekap.put(g,0);
@@ -50,7 +53,8 @@ public class StokService {
         }
         for(GolonganDarah g:GolonganDarah.values())for(JenisProduk j:JenisProduk.values()){
             int tersedia=rekap.get(g).get(j);
-            if(tersedia<5)peringatan.add(g.getLabel()+" "+j.name()+" - hanya "+tersedia+" kantong");
+            if(!statusStok(tersedia).equals("Cukup"))
+                peringatan.add(g.getLabel()+" "+j.name()+" - hanya "+tersedia+" kantong");
         }return peringatan;
     }
     public int buangKedaluwarsa(){

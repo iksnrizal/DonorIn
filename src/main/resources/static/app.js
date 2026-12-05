@@ -1,7 +1,9 @@
 const $=(q,p=document)=>p.querySelector(q);const $$=(q,p=document)=>[...p.querySelectorAll(q)];
 let token=sessionStorage.getItem("donorin.token")||null,peran=sessionStorage.getItem("donorin.peran")||"",nama="",idPengguna=sessionStorage.getItem("donorin.id")||"",menu=[],tabAktif="Dasbor";
 const tokenKey="donorin.token";
-let pengendaliTampilan=new AbortController(),pengaturToast;
+const MAKS_HARI_BOOKING=60;
+let pengendaliTampilan=new AbortController(),pengaturToast,pewaktuMaskotPemuatan;
+const paginasiTabel=new WeakMap();
 siapkanTema();
 
 const pemetaanLabelEnum=new Map([
@@ -26,17 +28,76 @@ function badgePrioritas(nilai){
   const kelas={KRITIS:"status-kritis",DARURAT:"status-peringatan",BIASA:"status-aman"}[nilai]||"status-peringatan";
   return `<span class="badge ${kelas}">${amanHtml(labelEnum(nilai))}</span>`;
 }
-function badgeStok(jumlah){
-  const nilai=Number(jumlah);
-  const label=nilai===0?"Kritis":nilai<=4?"Menipis":"Cukup";
-  const kelas=nilai===0?"status-kritis":nilai<=4?"status-peringatan":"status-aman";
-  return `<span class="badge ${kelas}">${label}</span>`;
+function siapkanPaginasiTabel(konten){
+  const ukuranHalaman=25;
+  for(const badan of $$("table tbody",konten)){
+    if(badan.id==="barisStok"||badan.dataset.paginasiSiap)continue;
+    const baris=[...badan.rows];
+    if(baris.length<=ukuranHalaman||baris.some(item=>item.cells.length===1&&item.cells[0].hasAttribute("colspan")))continue;
+    const pembungkus=badan.closest(".tabel-wrap");
+    if(!pembungkus)continue;
+    const navigasi=document.createElement("nav");
+    navigasi.className="paginasi-tabel";
+    navigasi.setAttribute("aria-label","Navigasi halaman tabel");
+    const sebelumnya=document.createElement("button");
+    sebelumnya.type="button";sebelumnya.className="tombol sekunder";sebelumnya.textContent="Sebelumnya";
+    const label=document.createElement("span");
+    label.setAttribute("aria-live","polite");
+    const berikutnya=document.createElement("button");
+    berikutnya.type="button";berikutnya.className="tombol sekunder";berikutnya.textContent="Berikutnya";
+    navigasi.append(sebelumnya,label,berikutnya);
+    pembungkus.after(navigasi);
+    badan.dataset.paginasiSiap="true";
+    const status={halaman:0,baris,render:null};
+    status.render=()=>{
+      const cocok=baris.filter(item=>item.dataset.filterMatch!=="false");
+      const jumlahHalaman=Math.max(1,Math.ceil(cocok.length/ukuranHalaman));
+      status.halaman=Math.min(status.halaman,jumlahHalaman-1);
+      const tampil=new Set(cocok.slice(status.halaman*ukuranHalaman,(status.halaman+1)*ukuranHalaman));
+      for(const item of baris)item.hidden=!tampil.has(item);
+      navigasi.hidden=cocok.length<=ukuranHalaman;
+      label.textContent=`Halaman ${status.halaman+1} dari ${jumlahHalaman} · ${cocok.length} baris`;
+      sebelumnya.disabled=status.halaman===0;
+      berikutnya.disabled=status.halaman+1>=jumlahHalaman;
+    };
+    sebelumnya.addEventListener("click",()=>{
+      if(status.halaman>0){status.halaman--;status.render()}
+    });
+    berikutnya.addEventListener("click",()=>{
+      const jumlahCocok=baris.filter(item=>item.dataset.filterMatch!=="false").length;
+      if((status.halaman+1)*ukuranHalaman<jumlahCocok){status.halaman++;status.render()}
+    });
+    paginasiTabel.set(badan,status);
+    status.render();
+  }
 }
-function tampilanPeringatanStok(pesan){
-  const cocok=String(pesan??"").match(/^(.+?)\s+(PRC|FFP)\s+- hanya (\d+) kantong$/);
-  if(!cocok)return `<li><span class="badge status-peringatan">Menipis</span> ${amanHtml(pesan)}</li>`;
-  const jumlah=Number(cocok[3]);
-  return `<li>${badgeStok(jumlah)} ${amanHtml(cocok[1])} ${amanHtml(labelEnum(cocok[2]))} - hanya ${amanHtml(jumlah)} kantong</li>`;
+function badgeStok(jumlah){
+  return `<span class="badge ${kelasStatusStok(jumlah)}">${statusStok(jumlah)}</span>`;
+}
+function statusStok(jumlah){
+  const nilai=Number(jumlah);
+  return nilai===0?"Habis":nilai<5?"Kritis":"Cukup";
+}
+function tampilanPeringatanStok(rekap){
+  const golongan=Object.entries(rekap||{});
+  if(golongan.length&&golongan.every(([,produk])=>
+    Number(produk.PRC||0)===0&&Number(produk.FFP||0)===0
+  )){
+    return '<li class="peringatan-item peringatan-stok-kosong"><span class="badge status-habis">Habis</span><span class="peringatan-teks">Stok masih kosong. Stok bertambah setelah donasi dicatat.</span></li>';
+  }
+  const peringatan=golongan.map(([kode,produk])=>{
+    const stokRendah=[["PRC",Number(produk.PRC||0)],["FFP",Number(produk.FFP||0)]]
+      .filter(([,jumlah])=>jumlah<5);
+    if(!stokRendah.length)return "";
+    const badge=stokRendah.some(([,jumlah])=>jumlah===0)
+      ?'<span class="badge status-habis">Habis</span>'
+      :'<span class="badge status-kritis">Kritis</span>';
+    const detail=stokRendah.map(([jenis,jumlah])=>
+      `${labelEnum(jenis)}: ${statusStok(jumlah)} (${jumlah} kantong)`
+    ).join(" · ");
+    return `<li class="peringatan-item">${badge}<span class="peringatan-teks">${amanHtml(labelGolongan(kode))} · ${amanHtml(detail)}</span></li>`;
+  }).join("");
+  return peringatan||'<li class="peringatan-kosong">Tidak ada stok yang perlu diwaspadai.</li>';
 }
 
 async function panggil(endpoint,options={}){
@@ -55,36 +116,161 @@ async function panggil(endpoint,options={}){
       tampilkanToast(galat.message,"gagal");
       throw galat;
     }
-    throw new Error(d.pesan||"Permintaan gagal");
+    const galat=new Error(d.pesan||"Permintaan gagal");
+    galat.status=r.status;
+    throw galat;
   }
   return d;
 }
-function tampilanMasuk(){
-  tabAktif="Masuk";document.body.innerHTML=`<main class="login-sampul"><section class="login-kartu kaca" aria-labelledby="judulMasuk">
+async function tampilanMasuk(){
+  tabAktif="Masuk";
+  let status;
+  try{
+    status=await panggil("/api/setup/status");
+  }catch(error){
+    document.body.innerHTML=`<main class="login-sampul"><section class="login-kartu kaca">
+      <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
+      <h1 class="judul-halaman">DonorIn belum dapat dimuat</h1>
+      <p class="pesan-galat" role="alert">${amanHtml(error.message)}</p>
+      <button id="cobaMuatMasuk" class="tombol" type="button">Coba lagi</button>
+    </section></main>`;
+    $("#cobaMuatMasuk").onclick=()=>tampilanMasuk();
+    return;
+  }
+
+  if(status.setupRequired&&!status.setupAllowed){
+    document.body.innerHTML=`<main class="login-sampul"><section class="login-kartu kaca">
+      <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
+      <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
+      <h1 class="judul-halaman">DonorIn belum disiapkan</h1>
+      <p class="teks-bantu" role="status">Akun admin pertama hanya dapat dibuat di komputer yang menjalankan DonorIn. Minta pengelola komputer menyelesaikan setup, lalu muat ulang halaman ini.</p>
+      <button id="cobaMuatMasuk" class="tombol" type="button">Muat ulang</button>
+    </section></main>`;
+    perbaruiTombolTema($("#tombolTemaMasuk"));
+    $("#cobaMuatMasuk").onclick=()=>tampilanMasuk();
+    return;
+  }
+
+  if(status.setupRequired){
+    document.body.innerHTML=`<main class="login-sampul"><div id="maskotSetup" hidden></div><section class="login-kartu kaca" aria-labelledby="judulAdminAwal">
+      <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
+      <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
+      <p class="tagline">Setetes Darah, Sejuta Harapan.</p>
+      <h1 id="judulAdminAwal" class="judul-halaman">Setup Awal: Buat Akun Admin</h1>
+      <p class="teks-bantu">Buat admin pertama di komputer ini. Tidak ada akun bawaan; data akun disimpan lokal.</p>
+      <form id="formAdminAwal" class="grid-form">
+        <div class="lapangan"><label for="setupNama">Nama</label><input id="setupNama" name="nama" required autocomplete="name"></div>
+        <div class="lapangan"><label for="setupTelepon">Nomor HP</label><input id="setupTelepon" name="telepon" type="tel" inputmode="tel" pattern="(?:\\+62|62|0)8[1-9][0-9]{7,10}" maxlength="16" required placeholder="08… atau +62…" autocomplete="tel" title="Gunakan format nomor HP Indonesia, misalnya 08 atau +62"></div>
+        ${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}
+        <div class="lapangan"><label for="setupPassword">Kata sandi (minimal 8 karakter)</label><input id="setupPassword" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+        <div class="lapangan"><label for="setupKonfirmasiPassword">Konfirmasi kata sandi</label><input id="setupKonfirmasiPassword" name="konfirmasiPassword" type="password" minlength="8" required autocomplete="new-password"></div>
+        <button class="tombol" type="submit" style="grid-column:1/-1">Buat akun admin</button>
+      </form>
+    </section></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+    tampilMaskot($("#maskotSetup"),"maskot-sapa",{ukuran:"lg",login:true});
+    perbaruiTombolTema($("#tombolTemaMasuk"));
+    siapkanDropdownTanggalLahir($("#formAdminAwal"));
+    siapkanLihatSandi($("#formAdminAwal"));
+    const kataSandiAwal=$("#setupPassword");
+    const konfirmasiKataSandi=$("#setupKonfirmasiPassword");
+    const validasiKonfirmasi=()=>{
+      konfirmasiKataSandi.setCustomValidity(konfirmasiKataSandi.value&&
+        konfirmasiKataSandi.value!==kataSandiAwal.value
+        ?"Konfirmasi kata sandi tidak cocok":"");
+    };
+    kataSandiAwal.addEventListener("input",validasiKonfirmasi);
+    konfirmasiKataSandi.addEventListener("input",validasiKonfirmasi);
+    $("#formAdminAwal").onsubmit=async event=>{
+      event.preventDefault();
+      const selesai=kunciAksi(event.currentTarget);if(!selesai)return;
+      try{
+        const tanggalLahir=$("#tanggalLahir").value;
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(tanggalLahir)){
+          tampilkanToast("Pilih tanggal lahir lengkap dari kalender","gagal");
+          $("#tanggalLahir-tampilan").focus();
+          return;
+        }
+        const data=Object.fromEntries(new FormData(event.currentTarget).entries());
+        const admin=await panggil("/api/setup",{method:"POST",body:JSON.stringify(data)});
+        await tampilanMasuk();
+        $("#id").value=admin.id;
+        $("#password").focus();
+        tampilkanToast(`Akun admin ${admin.id} berhasil dibuat. Silakan masuk.`);
+      }catch(error){
+        if(error.status===403||error.status===409){
+          await tampilanMasuk();
+          tampilkanToast("Akun admin awal sudah dibuat. Silakan masuk.");
+        }else tampilkanToast(error.message,"gagal");
+      }
+      finally{selesai()}
+    };
+    return;
+  }
+
+  document.body.innerHTML=`<main class="login-sampul"><div id="maskotLogin" hidden></div><section class="login-kartu kaca" aria-labelledby="judulMasuk">
     <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
     <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div><p class="tagline">Setetes Darah, Sejuta Harapan.</p>
     <h1 id="judulMasuk" class="judul-halaman">Masuk ke DonorIn</h1><form id="formMasuk" class="grid-form">
-      <div class="lapangan"><label for="id">ID pengguna</label><input id="id" name="id" required autocomplete="username" placeholder="STF-0001"></div>
+      <div class="lapangan"><label for="id">ID pengguna</label><input id="id" name="id" required autocomplete="username" placeholder="Masukkan ID pengguna"></div>
       <div class="lapangan"><label for="password">Kata sandi</label><input id="password" name="password" required type="password" autocomplete="current-password"></div>
       <button class="tombol" type="submit" style="grid-column:1/-1">Masuk</button>
-    </form><aside class="akun-demo" aria-labelledby="judulAkunDemo"><h2 id="judulAkunDemo">Akun demo</h2><p>Hanya untuk demo lokal. Gunakan tombol untuk mengisi ID dan kata sandi.</p><div id="daftarAkunDemo" class="akun-demo-daftar"></div></aside></section></main><div id="toast" class="toast" role="status"></div>`;
+    </form><p class="tautan-daftar">Belum punya akun? <button id="tautanDaftarPendonor" class="tautan" type="button">Daftar sebagai pendonor</button></p></section></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+  tampilMaskot($("#maskotLogin"),"maskot-sapa",{ukuran:"lg",login:true});
   perbaruiTombolTema($("#tombolTemaMasuk"));
-  const akunDemo=[
-    {label:"Admin",id:"STF-0001",password:"admin123"},
-    {label:"Petugas Donor",id:"STF-0002",password:"petugas123"},
-    {label:"Pendonor",id:"DNR-0001",password:"pendonor123"},
-    {label:"Petugas RS",id:"STF-0003",password:"rs123"}
-  ];
-  $("#daftarAkunDemo").innerHTML=akunDemo.map((akun,indeks)=>
-    `<div class="akun-demo-baris"><div><b>${amanHtml(akun.label)}</b><small>${amanHtml(akun.id)}</small></div><button class="tombol sekunder" type="button" data-isi-akun-demo="${indeks}">Isi otomatis</button></div>`
-  ).join("");
-  $$("[data-isi-akun-demo]").forEach(tombol=>tombol.onclick=event=>{
+  siapkanLihatSandi($("#formMasuk"));
+  $("#tautanDaftarPendonor").onclick=()=>tampilanDaftarPendonor();
+  $("#formMasuk").onsubmit=async event=>{
+    event.preventDefault();
     const selesai=kunciAksi(event.currentTarget);if(!selesai)return;
-    const akun=akunDemo[Number(event.currentTarget.dataset.isiAkunDemo)];
-    if(akun){$("#id").value=akun.id;$("#password").value=akun.password;$("#password").focus()}
-    selesai();
-  });
-  $("#formMasuk").onsubmit=async e=>{e.preventDefault();const selesai=kunciAksi(e.currentTarget);if(!selesai)return;try{const d=await panggil("/api/login",{method:"POST",body:JSON.stringify({id:$("#id").value,password:$("#password").value})});token=d.token;idPengguna=d.id;sessionStorage.setItem(tokenKey,token);sessionStorage.setItem("donorin.id",idPengguna);sessionStorage.setItem("donorin.peran",d.peran);nama=d.nama;peran=d.peran;menu=d.menu;mulaiAplikasi();tampilkanToast("Berhasil masuk")}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
+    try{
+      const data=await panggil("/api/login",{method:"POST",body:JSON.stringify({id:$("#id").value,password:$("#password").value})});
+      token=data.token;idPengguna=data.id;sessionStorage.setItem(tokenKey,token);sessionStorage.setItem("donorin.id",idPengguna);sessionStorage.setItem("donorin.peran",data.peran);
+      nama=data.nama;peran=data.peran;menu=data.menu;
+      if(data.wajibGantiKataSandi)tampilanGantiKataSandi(true);
+      else{mulaiAplikasi();tampilkanToast("Berhasil masuk")}
+    }catch(error){tampilkanToast(error.message,"gagal")}
+    finally{selesai()}
+  };
+}
+function tampilanDaftarPendonor(){
+  document.body.innerHTML=`<main class="login-sampul"><section class="login-kartu kaca" aria-labelledby="judulDaftar">
+    <button id="tombolTemaDaftar" class="tombol-tema" type="button"></button>
+    <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
+    <h1 id="judulDaftar" class="judul-halaman">Daftar sebagai pendonor</h1>
+    <p class="teks-bantu">Lengkapi profil dasar. Golongan darah dan data kesehatan belum diminta pada tahap pendaftaran.</p>
+    <form id="formDaftarPendonor" class="grid-form">
+      <div class="lapangan"><label for="namaPendaftar">Nama lengkap</label><input id="namaPendaftar" name="nama" required minlength="2" autocomplete="name"></div>
+      ${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:tanggalMinUsiaPendonor(),maks:tanggalMaksAdmin()})}
+      ${lapangan("jenisKelamin","Jenis kelamin","select","",'<option value="">Pilih jenis kelamin</option><option value="LAKI_LAKI">Laki-laki</option><option value="PEREMPUAN">Perempuan</option><option value="LAINNYA">Lainnya</option>')}
+      <div class="lapangan"><label for="teleponPendaftar">Nomor HP</label><input id="teleponPendaftar" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>
+      <div class="lapangan form-penuh"><label for="alamatPendaftar">Alamat</label><textarea id="alamatPendaftar" name="alamat" required minlength="3" autocomplete="street-address"></textarea></div>
+      <div class="lapangan"><label for="passwordPendaftar">Kata sandi</label><input id="passwordPendaftar" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+      <div class="aksi form-penuh"><button class="tombol" type="submit">Buat akun</button><button id="kembaliKeMasuk" class="tombol sekunder" type="button">Kembali ke masuk</button></div>
+    </form>
+  </section></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+  perbaruiTombolTema($("#tombolTemaDaftar"));
+  siapkanDropdownTanggalLahir($("#formDaftarPendonor"));
+  siapkanLihatSandi($("#formDaftarPendonor"));
+  $("#kembaliKeMasuk").onclick=()=>tampilanMasuk();
+  $("#formDaftarPendonor").onsubmit=async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,selesai=kunciAksi(form);if(!selesai)return;
+    try{
+      const tanggalLahir=$("#tanggalLahir").value;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(tanggalLahir)){
+        tampilkanToast("Pilih tanggal lahir lengkap dari kalender","gagal");
+        $("#tanggalLahir-tampilan").focus();
+        return;
+      }
+      const data=Object.fromEntries(new FormData(form).entries());
+      const pendaftar=await panggil("/api/donors/register",{method:"POST",body:JSON.stringify(data)});
+      await tampilanMasuk();
+      $("#id").value=pendaftar.id;
+      $("#password").focus();
+      tampilkanToast(`Akun pendonor ${pendaftar.id} berhasil dibuat. Silakan masuk.`);
+    }catch(error){tampilkanToast(error.message,"gagal")}
+    finally{selesai()}
+  };
 }
 function mulaiAplikasi(){
   document.body.innerHTML=`<div class="blob satu"></div><div class="blob dua"></div><div class="blob tiga"></div><div class="lapisan">
@@ -92,9 +278,12 @@ function mulaiAplikasi(){
       <div class="nav-kepala">
         <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
         <div class="nav-aksi">
-          <div class="profil-pengguna" aria-label="Profil pengguna">
-            <span id="avatarPengguna" class="avatar-pengguna" aria-hidden="true">DI</span>
-            <span class="profil-info"><b id="namaProfil"></b><small id="peranProfil"></small></span>
+          <div class="profil-menu-pembungkus">
+            <button id="tombolProfil" class="profil-pengguna" type="button" aria-label="Menu profil" aria-expanded="false" aria-haspopup="true">
+              <span id="avatarPengguna" class="avatar-pengguna" aria-hidden="true">DI</span>
+              <span class="profil-info"><b id="namaProfil"></b><small id="peranProfil"></small></span>
+            </button>
+            <div id="menuProfil" class="menu-profil" hidden><button id="tombolGantiKataSandi" type="button">Ganti kata sandi</button></div>
           </div>
           <button id="tombolTema" class="tombol-tema" type="button"></button>
           <button id="tombolKeluar" class="keluar">Keluar</button>
@@ -107,41 +296,140 @@ function mulaiAplikasi(){
   $("#peranProfil").textContent=peran.replaceAll("_"," ");
   $("#avatarPengguna").textContent=inisialNama(nama);
   const pilihan=menu.map(x=>x==="Dashboard"?"Dasbor":x==="Data Pendonor"&&peran==="PENDONOR"?"Profil & Jadwal Saya":x);
-  for(const namaTab of pilihan){const b=document.createElement("button");b.className="tab-tombol";b.textContent=namaTab;b.onclick=()=>bukaTab(namaTab);$("#tabDaftar").append(b)}
+  const tabDaftar=$("#tabDaftar");
+  for(const namaTab of pilihan){
+    const b=document.createElement("button");
+    b.className="tab-tombol";b.dataset.tab=namaTab;b.setAttribute("aria-label",namaTab);
+    b.innerHTML=`${ikonNavigasi(namaTab)}<span></span>`;
+    b.querySelector("span").textContent=namaTab;
+    tabDaftar.append(b);
+  }
+  tabDaftar.addEventListener("click",event=>{
+    if(!(event.target instanceof Element))return;
+    const tombol=event.target.closest("[data-tab]");
+    if(tombol&&tabDaftar.contains(tombol))bukaTab(tombol.dataset.tab);
+  });
   perbaruiTombolTema($("#tombolTema"));
+  $("#tombolProfil").onclick=()=>{
+    const menuProfil=$("#menuProfil"),dibuka=menuProfil.hidden;
+    menuProfil.hidden=!dibuka;$("#tombolProfil").setAttribute("aria-expanded",String(dibuka));
+  };
+  $("#tombolGantiKataSandi").onclick=()=>{
+    $("#menuProfil").hidden=true;$("#tombolProfil").setAttribute("aria-expanded","false");
+    tampilanGantiKataSandi(false);
+  };
+  document.addEventListener("click",event=>{
+    if(!event.target.closest(".profil-menu-pembungkus")){
+      const menuProfil=$("#menuProfil");
+      if(menuProfil){menuProfil.hidden=true;$("#tombolProfil").setAttribute("aria-expanded","false")}
+    }
+  });
   $("#tombolKeluar").onclick=()=>{sessionStorage.removeItem(tokenKey);sessionStorage.removeItem("donorin.peran");sessionStorage.removeItem("donorin.id");token=null;tampilanMasuk()};
   bukaTab(pilihan[0]||"Riwayat/Laporan");
 }
+function tampilanGantiKataSandi(wajib=false){
+  const latar=document.createElement("div");
+  latar.className= wajib ? "login-sampul" : "modal-backdrop";
+  if(wajib){
+    document.body.innerHTML=`<div class="blob satu"></div><div class="blob dua"></div><main id="kontenSandi" class="login-sampul"></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+  }
+  const modal=document.createElement("section");
+  modal.className=wajib?"login-kartu kaca":"modal";
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  modal.setAttribute("aria-labelledby","judulGantiKataSandi");
+  modal.innerHTML=`${wajib?'<button id="tombolTemaSandi" class="tombol-tema" type="button"></button><div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>':""}
+    <h2 id="judulGantiKataSandi">${wajib?"Ganti kata sandi sebelum melanjutkan":"Ganti kata sandi"}</h2>
+    ${wajib?'<p class="teks-bantu">Kata sandi sementara harus diganti sebelum akun dapat digunakan.</p>':""}
+    <form id="formGantiKataSandi" class="grid-form">
+      <div class="lapangan"><label for="kataSandiLama">Kata sandi lama</label><input id="kataSandiLama" name="kataSandiLama" type="password" required autocomplete="current-password"></div>
+      <div class="lapangan"><label for="kataSandiBaru">Kata sandi baru (minimal 8 karakter)</label><input id="kataSandiBaru" name="kataSandiBaru" type="password" minlength="8" required autocomplete="new-password"></div>
+      <div class="lapangan"><label for="konfirmasiKataSandi">Konfirmasi kata sandi baru</label><input id="konfirmasiKataSandi" name="konfirmasiKataSandi" type="password" minlength="8" required autocomplete="new-password"></div>
+      <div class="aksi form-penuh"><button class="tombol" type="submit">Simpan kata sandi</button>
+        ${wajib?'<button id="keluarSaatWajibGanti" class="tombol sekunder" type="button">Keluar</button>':'<button id="batalGantiKataSandi" class="tombol sekunder" type="button">Batal</button>'}
+      </div>
+    </form>`;
+  if(wajib){$("#kontenSandi").append(modal);perbaruiTombolTema($("#tombolTemaSandi"))}
+  else{latar.append(modal);document.body.append(latar)}
+  siapkanLihatSandi(modal);
+  const form=$("#formGantiKataSandi"),baru=$("#kataSandiBaru"),konfirmasi=$("#konfirmasiKataSandi");
+  const validasi=()=>konfirmasi.setCustomValidity(konfirmasi.value&&konfirmasi.value!==baru.value?"Konfirmasi kata sandi tidak cocok":"");
+  baru.addEventListener("input",validasi);konfirmasi.addEventListener("input",validasi);
+  if(wajib)$("#keluarSaatWajibGanti").onclick=()=>{sessionStorage.removeItem(tokenKey);sessionStorage.removeItem("donorin.peran");sessionStorage.removeItem("donorin.id");token=null;tampilanMasuk()};
+  else $("#batalGantiKataSandi").onclick=()=>latar.remove();
+  form.onsubmit=async event=>{
+    event.preventDefault();const selesai=kunciAksi(form);if(!selesai)return;
+    try{
+      const data=Object.fromEntries(new FormData(form).entries());
+      await panggil("/api/account/password",{method:"POST",body:JSON.stringify(data)});
+      if(wajib){mulaiAplikasi();tampilkanToast("Kata sandi diperbarui. Berhasil masuk.")}
+      else{latar.remove();tampilkanToast("Kata sandi berhasil diperbarui")}
+    }catch(error){tampilkanToast(error.message,"gagal")}
+    finally{selesai()}
+  };
+  $("#kataSandiLama").focus();
+}
 async function bukaTab(namaTab,idPendonor=""){
+  clearTimeout(pewaktuMaskotPemuatan);
+  pewaktuMaskotPemuatan=null;
   pengendaliTampilan.abort();pengendaliTampilan=new AbortController();
-  tabAktif=namaTab;$$(".tab-tombol").forEach(b=>b.classList.toggle("aktif",b.textContent===namaTab));
+  tabAktif=namaTab;$$(".tab-tombol").forEach(b=>b.classList.toggle("aktif",b.dataset.tab===namaTab));
   const tabKonten=namaTab==="Profil & Jadwal Saya"?"Data Pendonor":namaTab;
-  const konten=$("#konten");konten.innerHTML=`<h1 class="judul-halaman">${namaTab}</h1><div class="kartu skeleton" aria-label="Memuat halaman"></div>`;
+  const konten=$("#konten");konten.classList.remove("halaman-masuk");
+  konten.innerHTML=`<h1 class="judul-halaman">${namaTab}</h1><div class="kartu skeleton" aria-label="Memuat halaman"><div id="maskotPemuatan" class="maskot-loading"></div></div>`;
+  const wadahPemuatan=$("#maskotPemuatan");
+  const pewaktuLokal=setTimeout(()=>{
+    if(document.contains(wadahPemuatan))
+      tampilMaskot(wadahPemuatan,"maskot-samping",{ukuran:"sm",interaktif:false,loading:true});
+  },400);
+  pewaktuMaskotPemuatan=pewaktuLokal;
   try{if(tabKonten==="Dasbor")await layarDasbor();if(tabKonten==="Data Pendonor")await layarPendonor();if(tabKonten==="Jadwal Donor")await layarJadwalDonor();if(tabKonten==="Skrining dan Donasi")await layarSkrining(idPendonor);if(tabKonten==="Stok Darah")await layarStok();if(tabKonten==="Rumah Sakit")await layarRumahSakit();if(tabKonten==="Akun Staf")await layarStaf();if(tabKonten==="Antrean & Distribusi")await layarAntreanDistribusi();if(tabKonten==="Permintaan Rumah Sakit")await layarPermintaan();if(tabKonten==="Riwayat/Laporan")await layarRiwayat()}
   catch(e){if(e.name==="AbortError")return;tampilkanToast(e.message,"gagal");const pesan=document.createElement("div");pesan.className="kartu status-kritis";pesan.textContent=e.message;konten.replaceChildren(pesan)}
+  finally{
+    clearTimeout(pewaktuLokal);
+    if(pewaktuMaskotPemuatan===pewaktuLokal)pewaktuMaskotPemuatan=null;
+    if(document.contains(konten))konten.classList.add("halaman-masuk");
+  }
 }
 async function layarDasbor(){
   const d=await panggil("/api/dashboard");let kartu="";
   for(const g of Object.keys(d.rekap)){
     const prc=d.rekap[g].PRC||0,ffp=d.rekap[g].FFP||0;
-    kartu+=`<article class="kartu kartu-stok"><h3>${amanHtml(labelGolongan(g))}</h3><div class="stok-baris"><div><span>${amanHtml(labelEnum("PRC"))}</span><strong class="${kelasStatusStok(prc)}">${amanHtml(prc)}</strong>${badgeStok(prc)}</div><div><span>${amanHtml(labelEnum("FFP"))}</span><strong class="${kelasStatusStok(ffp)}">${amanHtml(ffp)}</strong>${badgeStok(ffp)}</div></div></article>`;
+    kartu+=`<article class="kartu kartu-stok"><h3>${amanHtml(labelGolongan(g))}</h3><div class="stok-baris"><section class="stok-produk"><span class="stok-label" title="Sel Darah Merah (Packed Red Cells)">PRC</span><span class="stok-jumlah"><strong data-count="${amanHtml(prc)}">0</strong><span>kantong</span></span>${badgeStok(prc)}</section><section class="stok-produk"><span class="stok-label">Plasma (FFP)</span><span class="stok-jumlah"><strong data-count="${amanHtml(ffp)}">0</strong><span>kantong</span></span>${badgeStok(ffp)}</section></div></article>`;
   }
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Dasbor</h1><div class="kartu-grid">${kartu}</div><div class="grid-dua" style="margin-top:16px"><article class="kartu"><h2>Rekap Peringatan</h2><ul class="peringatan-daftar">${(d.alerts||[]).map(tampilanPeringatanStok).join("")||"<li>Belum ada peringatan stok.</li>"}</ul></article><article class="kartu"><h2>Mendekati Kedaluwarsa</h2><ul class="peringatan-daftar">${(d.mendekatiKedaluwarsa||[]).map(p=>`<li>${amanHtml(p.idKantong)} • ${amanHtml(labelGolongan(p.golonganDarah))} • Sisa ${amanHtml(p.sisaHari)} hari</li>`).join("")||"<li>Tidak ada kantong mendekati kedaluwarsa.</li>"}</ul></article></div>`;
+  const peringatan=tampilanPeringatanStok(d.rekap);
+  const kedaluwarsa=(d.mendekatiKedaluwarsa||[]).map(p=>{
+    const sisaHari=Number(p.sisaHari);
+    const kelasHari=sisaHari<=7?" status-peringatan":"";
+    return `<li class="kedaluwarsa-item"><span class="kedaluwarsa-detail">${amanHtml(p.idKantong)} · ${amanHtml(labelGolongan(p.golonganDarah))}</span><span class="kedaluwarsa-hari${kelasHari}">Sisa ${amanHtml(p.sisaHari)} hari</span></li>`;
+  }).join("")||'<li class="peringatan-kosong">Tidak ada kantong mendekati kedaluwarsa.</li>';
+  const semuaStokKosong=Object.keys(d.rekap||{}).length>0&&Object.values(d.rekap).every(stok=>(stok.PRC||0)===0&&(stok.FFP||0)===0);
+  const langkahSelanjutnya={
+    ADMIN:"Pantau stok, kelola rumah sakit, dan akun staf.",
+    PETUGAS_DONOR:"Tinjau jadwal, lakukan skrining, dan catat donasi.",
+    PETUGAS_RS:"Pantau permintaan dan posisi antrean rumah sakit Anda.",
+    PENDONOR:"Periksa jadwal donor dan ikuti konfirmasi petugas."
+  }[peran]||"Tinjau informasi terbaru di DonorIn.";
+  $("#konten").innerHTML=`<div class="dasbor-sapaan"><div><h1>Halo, ${amanHtml(nama)}</h1><p>Langkah berikutnya: ${langkahSelanjutnya}</p></div><div id="maskotDasbor" class="maskot-dasbor" hidden></div></div><div class="kartu-grid">${kartu}</div><div class="grid-dua" style="margin-top:16px"><article class="kartu"><h2>Rekap Peringatan</h2><ul class="peringatan-daftar">${peringatan}</ul>${semuaStokKosong?'<div class="empty-state maskot-empty-wrapper"><div id="maskotStokKosong" class="maskot-empty-state" hidden></div><p>Belum ada stok darah yang tercatat.</p></div>':""}</article><article class="kartu"><h2>Mendekati Kedaluwarsa</h2><ul class="peringatan-daftar">${kedaluwarsa}</ul></article></div>`;
+  tampilMaskot($("#maskotDasbor"),"maskot-sapa",{ukuran:"md"});
+  if(semuaStokKosong)tampilkanMaskotKosong($("#maskotStokKosong"));
+  animasiAngkaStok();
 }
 async function layarPendonor(pendonorBaru=null){
   const d=await panggil("/api/donors");
-  const tabel=`<article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Jadwal</th></tr></thead><tbody>${d.pendonor.map(p=>`<tr><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(labelGolongan(p.golonganDarah))}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Jadwal">${amanHtml(p.tanggalJadwal||"-")}</td></tr>`).join("")}</tbody></table></div></article>`;
+  const tabel=`<article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Jadwal</th></tr></thead><tbody>${d.pendonor.map(p=>`<tr><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Jadwal">${amanHtml(p.tanggalJadwal||"-")}</td></tr>`).join("")}</tbody></table></div></article>`;
   if(peran==="PENDONOR"){
     const p=d.pendonor[0];
     const tanggalJadwal=p.tanggalJadwal?new Intl.DateTimeFormat("id-ID",{dateStyle:"full"}).format(new Date(`${p.tanggalJadwal}T12:00:00`)):"";
     const jadwalAktif=Boolean(p.tanggalJadwal&&p.tanggalJadwal>=tanggalHariIni()&&["DIAJUKAN","DIKONFIRMASI"].includes(p.statusJadwal));
     const ringkasanJadwal=p.tanggalJadwal
       ?`<p><b>Tanggal donor:</b> ${amanHtml(tanggalJadwal)}</p><p><b>Status:</b> ${badgeStatus(p.statusJadwal)}</p>${p.catatanJadwal?`<p><b>Catatan petugas:</b> ${amanHtml(p.catatanJadwal)}</p>`:""}<p><b>Tempat donor:</b> DonorIn</p>`
-      :"<p>Belum ada booking donor. Pilih tanggal yang diinginkan; petugas DonorIn akan mengonfirmasi jadwal dan detail lokasinya.</p>";
-    const formJadwal=jadwalAktif?"":`<h2>Booking Donor</h2><p>Pilih tanggal yang diinginkan. Jadwal dan lokasi akan dikonfirmasi oleh petugas DonorIn.</p><form id="formJadwal" class="grid-form">${lapangan("tanggalJadwal","Tanggal yang diinginkan","date","","",{min:tanggalHariIni()})}<button class="tombol">Ajukan booking donor</button></form>`;
+      :'<div class="empty-state maskot-empty-wrapper"><div id="maskotBookingKosong" class="maskot-empty-state" hidden></div><p>Belum ada booking donor. Pilih tanggal yang diinginkan; petugas DonorIn akan mengonfirmasi jadwal dan detail lokasinya.</p></div>';
+    const formJadwal=jadwalAktif?"":`<h2>Booking Donor</h2><p>Pilih tanggal dalam ${MAKS_HARI_BOOKING} hari ke depan. Jadwal dan lokasi akan dikonfirmasi oleh petugas DonorIn.</p><form id="formJadwal" class="grid-form">${lapangan("tanggalJadwal","Tanggal yang diinginkan","date","","",{min:tanggalHariIni(),maks:tanggalMaksBooking()})}<button class="tombol">Ajukan booking donor</button></form>`;
     const tombolBatal=jadwalAktif?'<button id="batalkanJadwal" class="tombol sekunder">Batalkan jadwal</button>':"";
     const panduan=p.tanggalJadwal?`<article class="kartu panduan-donor"><h2>Tahapan Donor di DonorIn Setelah Booking</h2><p>Tunggu konfirmasi petugas DonorIn mengenai jadwal dan lokasi sebelum berangkat.</p><ol class="langkah-donor"><li><span class="nomor-langkah">1</span><div><h3>Tunggu konfirmasi DonorIn</h3><p>Petugas akan memastikan jadwal serta memberi tahu lokasi dan waktu kedatangan.</p></div></li><li><span class="nomor-langkah">2</span><div><h3>Persiapkan diri</h3><p>Istirahat cukup, makan seperti biasa, minum air yang cukup, dan bawa identitas diri.</p></div></li><li><span class="nomor-langkah">3</span><div><h3>Datang ke lokasi DonorIn</h3><p>Datang sesuai waktu dan lokasi yang telah dikonfirmasi petugas, lalu lakukan registrasi.</p></div></li><li><span class="nomor-langkah">4</span><div><h3>Jalani pemeriksaan kesehatan</h3><p>Jawab pertanyaan petugas dengan jujur. Petugas akan menentukan kelayakan donor.</p></div></li><li><span class="nomor-langkah">5</span><div><h3>Donor jika dinyatakan layak</h3><p>Ikuti arahan petugas selama proses donor berlangsung.</p></div></li><li><span class="nomor-langkah">6</span><div><h3>Istirahat setelah donor</h3><p>Ikuti petunjuk perawatan. Segera beri tahu petugas jika merasa pusing atau tidak nyaman.</p></div></li></ol></article>`:"";
     $("#konten").innerHTML=`<h1 class="judul-halaman">Profil dan Jadwal Donor</h1><div class="grid-dua">${tabel}<article class="kartu"><h2>Jadwal dan Lokasi DonorIn</h2><div class="ringkasan-jadwal">${ringkasanJadwal}</div>${tombolBatal}${formJadwal}</article></div>${panduan}`;
+    siapkanPaginasiTabel($("#konten"));
+    if(!p.tanggalJadwal)tampilkanMaskotKosong($("#maskotBookingKosong"));
     if(jadwalAktif)$("#batalkanJadwal").onclick=async event=>{const selesai=kunciAksi(event.currentTarget);if(!selesai)return;try{if(!await dialogKonfirmasi("Batalkan jadwal donor ini?"))return;await panggil(`/api/donors/${encodeURIComponent(p.id)}/schedule/cancel`,{method:"POST",body:"{}"});tampilkanToast("Jadwal donor dibatalkan");await layarPendonor()}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
     if(jadwalAktif)return;
     siapkanKalender($("#formJadwal"));
@@ -149,14 +437,55 @@ async function layarPendonor(pendonorBaru=null){
     return;
   }
   const admin=peran==="ADMIN";
-  const barisPendonor=d.pendonor.map(p=>`<tr data-cari-pendonor="${amanHtml(`${p.id} ${p.nama}`.toLowerCase())}"><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(labelGolongan(p.golonganDarah))}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Donor terakhir">${amanHtml(p.tanggalDonorTerakhir||"-")}</td><td data-label="Jumlah donor">${amanHtml(p.jumlahDonor)}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-aksi-pendonor="skrining" data-id="${amanHtml(p.id)}">Skrining</button>${admin?`<button class="tombol sekunder" data-aksi-pendonor="edit" data-id="${amanHtml(p.id)}">Edit</button><button class="tombol sekunder" data-aksi-pendonor="hapus" data-id="${amanHtml(p.id)}">Hapus</button>`:""}</div></td></tr>`).join("");
+  const pengelolaPendonor=admin||peran==="PETUGAS_DONOR";
+  const barisPendonor=d.pendonor.map(p=>`<tr data-cari-pendonor="${amanHtml(`${p.id} ${p.nama}`.toLowerCase())}"><td data-label="ID">${amanHtml(p.id)}</td><td data-label="Nama">${amanHtml(p.nama)}</td><td data-label="Golongan">${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}</td><td data-label="Telepon">${amanHtml(p.telepon)}</td><td data-label="Donor terakhir">${amanHtml(p.tanggalDonorTerakhir||"-")}</td><td data-label="Jumlah donor">${amanHtml(p.jumlahDonor)}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol" data-aksi-pendonor="skrining" data-id="${amanHtml(p.id)}">Skrining</button>${pengelolaPendonor?`<button class="tombol sekunder" data-aksi-pendonor="edit" data-id="${amanHtml(p.id)}">Lengkapi / Edit</button>`:""}${admin?`<button class="tombol sekunder" data-aksi-pendonor="hapus" data-id="${amanHtml(p.id)}">Hapus</button>`:""}</div></td></tr>`).join("");
   const kartuHasil=pendonorBaru?`<article class="kartu hasil-pendaftaran"><h2>Pendonor berhasil didaftarkan</h2><p><b>ID pendonor:</b> ${amanHtml(pendonorBaru.id)}</p><p><b>Kata sandi awal:</b> ${amanHtml(pendonorBaru.password)}</p><button id="mulaiSkriningPendonorBaru" class="tombol">Mulai skrining pendonor ini</button></article>`:"";
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Data Pendonor</h1>${kartuHasil}<div class="grid-dua"><article class="kartu"><div class="lapangan pencarian-pendonor"><label for="cariPendonor">Cari nama atau ID pendonor</label><input id="cariPendonor" type="search" placeholder="Nama atau DNR-0001"></div><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Donor terakhir</th><th>Jumlah donor</th><th>Tindakan</th></tr></thead><tbody>${barisPendonor||'<tr><td colspan="7">Belum ada data pendonor.</td></tr>'}</tbody></table><p id="pendonorTidakDitemukan" hidden>Tidak ada pendonor yang cocok.</p></div></article><article class="kartu"><h2>Daftarkan Pendonor</h2><form id="formPendonor" class="grid-form">${lapangan("nama","Nama","text","Nama Lengkap")}${lapangan("telepon","Telepon","tel","0812")}${lapangan("tanggalLahir","Tanggal lahir","date","","",{maks:tanggalHariIni()})}${lapangan("golonganDarah","Golongan darah","select","",golonganPilihan())}${lapangan("beratKg","Berat (kg)","number","45")}${lapangan("alamat","Alamat","text","Alamat")}<div class="lapangan"><label for="passwordAwal">Kata sandi awal (opsional)</label><input id="passwordAwal" name="password" type="password" autocomplete="new-password" placeholder="Kosongkan untuk pendonor123"></div><button class="tombol" style="grid-column:1/-1">Simpan Pendonor</button></form></article></div><div id="formEditPendonor"></div>`;
+  $("#konten").innerHTML=`
+    <h1 class="judul-halaman">Data Pendonor</h1>${kartuHasil}
+    <div class="grid-dua">
+      <article class="kartu">
+        <div class="lapangan pencarian-pendonor"><label for="cariPendonor">Cari nama atau ID pendonor</label><input id="cariPendonor" type="search" placeholder="Nama atau ID pendonor"></div>
+        <div class="tabel-wrap"><table class="tabel">
+          <thead><tr><th>ID</th><th>Nama</th><th>Golongan</th><th>Telepon</th><th>Donor terakhir</th><th>Jumlah donor</th><th>Tindakan</th></tr></thead>
+          <tbody>${barisPendonor||'<tr><td colspan="7">Belum ada data pendonor.</td></tr>'}</tbody>
+        </table><p id="pendonorTidakDitemukan" hidden>Tidak ada pendonor yang cocok.</p></div>
+      </article>
+      <article class="kartu"><h2>Daftarkan Pendonor</h2>
+        <form id="formPendonor" class="grid-form">
+          ${lapangan("nama","Nama","text","Nama lengkap")}
+          ${lapangan("telepon","Nomor HP","tel","Nomor telepon Indonesia")}
+          ${lapangan("tanggalLahir","Tanggal lahir","date","","",{maks:tanggalHariIni()})}
+          ${lapangan("golonganDarah","Golongan darah","select","",golonganPilihan())}
+          ${lapangan("beratKg","Berat (kg)","number","Berat dalam kilogram")}
+          ${lapangan("alamat","Alamat","text","Alamat lengkap")}
+          <div class="lapangan"><label for="passwordAwal">Kata sandi awal</label><input id="passwordAwal" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter" required><small class="teks-bantu">Kata sandi ditentukan saat pendaftaran; tidak ada nilai bawaan.</small></div>
+          <button class="tombol form-penuh">Simpan Pendonor</button>
+        </form>
+      </article>
+    </div>
+    <div id="formEditPendonor"></div>`;
+  siapkanPaginasiTabel($("#konten"));
+  siapkanLihatSandi($("#formPendonor"));
   if(pendonorBaru)$("#mulaiSkriningPendonorBaru").onclick=async event=>{const selesai=kunciAksi(event.currentTarget);if(!selesai)return;await bukaTab("Skrining dan Donasi",pendonorBaru.id);selesai()};
-  $("#cariPendonor").addEventListener("input",()=>{
-    const cari=$("#cariPendonor").value.trim().toLowerCase();let terlihat=0;
-    $$("[data-cari-pendonor]").forEach(baris=>{const cocok=baris.dataset.cariPendonor.includes(cari);baris.hidden=!cocok;if(cocok)terlihat++});
-    $("#pendonorTidakDitemukan").hidden=terlihat>0;
+  const inputCariPendonor=$("#cariPendonor");
+  let pewaktuCariPendonor;
+  inputCariPendonor.addEventListener("input",()=>{
+    clearTimeout(pewaktuCariPendonor);
+    pewaktuCariPendonor=setTimeout(()=>{
+      if(!document.contains(inputCariPendonor))return;
+      const cari=inputCariPendonor.value.trim().toLowerCase();let terlihat=0;
+      const barisPendonor=$$("[data-cari-pendonor]");
+      const badan=barisPendonor[0]?.parentElement;
+      const halamanTabel=badan?paginasiTabel.get(badan):null;
+      barisPendonor.forEach(baris=>{
+        const cocok=baris.dataset.cariPendonor.includes(cari);
+        baris.dataset.filterMatch=String(cocok);
+        if(!halamanTabel)baris.hidden=!cocok;
+        if(cocok)terlihat++;
+      });
+      if(halamanTabel){halamanTabel.halaman=0;halamanTabel.render()}
+      $("#pendonorTidakDitemukan").hidden=terlihat>0;
+    },250);
   });
   const pendonorPerId=new Map(d.pendonor.map(p=>[p.id,p]));
   $$("[data-aksi-pendonor]").forEach(tombol=>tombol.onclick=async event=>{
@@ -171,7 +500,8 @@ async function layarPendonor(pendonorBaru=null){
         tampilkanToast("Data pendonor dihapus");await layarPendonor();return;
       }
       const wadah=$("#formEditPendonor");
-      wadah.innerHTML=`<article class="kartu"><h2>Edit Pendonor ${amanHtml(pendonor.id)}</h2><form id="formEditPendonorData" class="grid-form"><div class="lapangan"><label for="editNama">Nama</label><input id="editNama" name="nama" value="${amanHtml(pendonor.nama)}" required></div><div class="lapangan"><label for="editTelepon">Telepon</label><input id="editTelepon" name="telepon" value="${amanHtml(pendonor.telepon)}" required></div><div class="lapangan"><label for="editGolonganDarah">Golongan darah</label><select id="editGolonganDarah" name="golonganDarah">${golonganPilihan(pendonor.golonganDarah)}</select></div><div class="lapangan"><label for="editBeratKg">Berat (kg)</label><input id="editBeratKg" name="beratKg" type="number" min="0.1" max="300" step="any" value="${amanHtml(pendonor.beratKg)}" required></div><div class="lapangan"><label for="editAlamat">Alamat</label><input id="editAlamat" name="alamat" value="${amanHtml(pendonor.alamat)}" required></div><div class="aksi" style="align-self:end"><button class="tombol">Simpan perubahan</button><button id="batalEditPendonor" class="tombol sekunder" type="button">Batal</button></div></form></article>`;
+      const pilihanGolongan=pendonor.golonganDarah?golonganPilihan(pendonor.golonganDarah):`<option value="" selected>Pilih golongan darah</option>${golonganPilihan()}`;
+      wadah.innerHTML=`<article class="kartu"><h2>Lengkapi / Edit Pendonor ${amanHtml(pendonor.id)}</h2><form id="formEditPendonorData" class="grid-form"><div class="lapangan"><label for="editNama">Nama</label><input id="editNama" name="nama" value="${amanHtml(pendonor.nama)}" required></div><div class="lapangan"><label for="editTelepon">Nomor HP</label><input id="editTelepon" name="telepon" type="tel" value="${amanHtml(pendonor.telepon)}" required></div><div class="lapangan"><label for="editGolonganDarah">Golongan darah</label><select id="editGolonganDarah" name="golonganDarah" required>${pilihanGolongan}</select></div><div class="lapangan"><label for="editBeratKg">Berat (kg)</label><input id="editBeratKg" name="beratKg" type="number" min="0.1" max="300" step="any" value="${amanHtml(pendonor.beratKg)}" required></div><div class="lapangan"><label for="editAlamat">Alamat</label><input id="editAlamat" name="alamat" value="${amanHtml(pendonor.alamat)}" required></div><div class="aksi" style="align-self:end"><button class="tombol">Simpan perubahan</button><button id="batalEditPendonor" class="tombol sekunder" type="button">Batal</button></div></form></article>`;
       $("#batalEditPendonor").onclick=()=>wadah.replaceChildren();
       $("#formEditPendonorData").onsubmit=async e=>{
         e.preventDefault();const selesaiEdit=kunciAksi(e.currentTarget);if(!selesaiEdit)return;
@@ -181,8 +511,8 @@ async function layarPendonor(pendonorBaru=null){
       wadah.scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}
   });
-  siapkanKalender($("#formPendonor"));
-  $("#formPendonor").onsubmit=async e=>{e.preventDefault();if(!$("#tanggalLahir").value){tampilkanToast("Pilih tanggal lahir terlebih dahulu","gagal");$("#tanggalLahir-tampilan").focus();return}const selesai=kunciAksi(e.currentTarget);if(!selesai)return;const b=Object.fromEntries(new FormData(e.target).entries());b.password=String(b.password||"").trim()||"pendonor123";try{const p=await panggil("/api/donors",{method:"POST",body:JSON.stringify(b)});tampilkanToast("Pendonor berhasil ditambahkan");await layarPendonor({id:p.id,password:b.password})}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
+  siapkanDropdownTanggalLahir($("#formPendonor"));
+  $("#formPendonor").onsubmit=async e=>{e.preventDefault();if(!$("#tanggalLahir").value){tampilkanToast("Pilih tanggal lahir terlebih dahulu","gagal");$("#tanggalLahir-tampilan").focus();return}const selesai=kunciAksi(e.currentTarget);if(!selesai)return;const b=Object.fromEntries(new FormData(e.target).entries());b.password=String(b.password||"");try{const p=await panggil("/api/donors",{method:"POST",body:JSON.stringify(b)});tampilkanToast("Pendonor berhasil ditambahkan");await layarPendonor({id:p.id,password:b.password})}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
 }
 async function layarJadwalDonor(){
   const d=await panggil("/api/schedules");
@@ -196,7 +526,10 @@ async function layarJadwalDonor(){
       :"-";
     return `<tr><td data-label="Pendonor">${amanHtml(p.nama)}<br>${amanHtml(p.id)}</td><td data-label="Tanggal">${amanHtml(p.tanggalJadwal||"-")}</td><td data-label="Status">${badgeStatus(p.statusJadwal)}</td><td data-label="Catatan">${catatan}</td><td data-label="Tindakan">${tindakan}</td></tr>`;
   }).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Jadwal Donor</h1><article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Pendonor</th><th>Tanggal</th><th>Status</th><th>Catatan</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="5">Belum ada jadwal yang diajukan atau dikonfirmasi.</td></tr>'}</tbody></table></div></article>`;
+  const jadwalKosong=(d.jadwal||[]).length===0;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Jadwal Donor</h1><article class="kartu"><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Pendonor</th><th>Tanggal</th><th>Status</th><th>Catatan</th><th>Tindakan</th></tr></thead><tbody>${baris}</tbody></table></div>${jadwalKosong?'<div class="empty-state maskot-empty-wrapper"><div id="maskotJadwalKosong" class="maskot-empty-state" hidden></div><p>Belum ada jadwal. Jadwal akan muncul setelah pendonor mengajukan booking.</p></div>':""}</article>`;
+  siapkanPaginasiTabel($("#konten"));
+  if(jadwalKosong)tampilkanMaskotKosong($("#maskotJadwalKosong"));
   $$("[data-jadwal-aksi]").forEach(tombol=>tombol.onclick=async event=>{
     const pemicu=event.currentTarget;
     const selesai=kunciAksi(pemicu);if(!selesai)return;
@@ -215,7 +548,36 @@ async function layarSkrining(idPendonorDipilih=""){
   const dataPendonor=await panggil("/api/donors");
   const pendonor=dataPendonor.pendonor||[];
   const opsiPendonor=pendonor.map(p=>`<option value="${amanHtml(p.id)}">${amanHtml(p.id)} • ${amanHtml(p.nama)}</option>`).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Skrining dan Donasi</h1><div class="grid-dua grid-penuh"><article class="kartu"><h2>Pemeriksaan</h2><form id="formSkrining" class="grid-form"><div class="lapangan" style="grid-column:1/-1"><label for="cariPendonorSkrining">Cari pendonor (nama atau ID)</label><input id="cariPendonorSkrining" type="search" placeholder="Nama atau DNR-0001"><label for="pendonorId">Pendonor</label><select id="pendonorId" name="pendonorId" required><option value="">Pilih pendonor</option>${opsiPendonor}</select></div>${lapangan("beratKg","Berat (kg)","number","45")}${lapangan("hemoglobin","Hemoglobin (g/dL)","number","12.5")}${lapangan("sistolik","Sistolik (mmHg)","number","120")}${lapangan("diastolik","Diastolik (mmHg)","number","80")}${pilihanYaTidak("punyaPenyakitMenular","Penyakit menular")}${pilihanYaTidak("sedangSakit","Sedang sakit")}${pilihanYaTidak("hamilAtauMenyusui","Hamil atau menyusui")}<p class="teks-bantu" style="grid-column:1/-1">Rentang layak: Hb 12,5-17,0 g/dL; sistolik 90-160 mmHg; diastolik 60-100 mmHg; berat minimal 45 kg.</p><div id="infoPendonorSkrining" class="ringkasan-jadwal" style="grid-column:1/-1">Pilih pendonor untuk melihat informasi profil dan interval donor.</div><button class="tombol" style="grid-column:1/-1">Evaluasi kelayakan</button></form><div id="hasilSkrining" aria-live="polite"></div></article></div>`;
+  $("#konten").innerHTML=`
+    <h1 class="judul-halaman">Skrining dan Donasi</h1>
+    <div class="grid-dua grid-penuh"><article class="kartu">
+      <h2>Pemeriksaan</h2>
+      <div id="maskotSkrining" class="maskot-inline" hidden></div>
+      <ol id="alurSkrining" class="stepper-skrining" data-tahap="1" aria-label="Tahapan skrining dan donasi">
+        <li data-langkah="1" class="aktif"><span>1</span><span>Skrining</span></li>
+        <li data-langkah="2"><span>2</span><span>Catat donasi</span></li>
+      </ol>
+      <form id="formSkrining" class="grid-form">
+        <div class="lapangan form-penuh">
+          <label for="cariPendonorSkrining">Cari pendonor (nama atau ID)</label>
+          <input id="cariPendonorSkrining" type="search" placeholder="Nama atau ID pendonor">
+          <label for="pendonorId">Pendonor</label>
+          <select id="pendonorId" name="pendonorId" required><option value="">Pilih pendonor</option>${opsiPendonor}</select>
+        </div>
+        ${lapangan("beratKg","Berat (kg)","number","Berat dalam kilogram")}
+        ${lapangan("hemoglobin","Hemoglobin (g/dL)","number","Nilai pemeriksaan")}
+        ${lapangan("sistolik","Sistolik (mmHg)","number","Nilai pemeriksaan")}
+        ${lapangan("diastolik","Diastolik (mmHg)","number","Nilai pemeriksaan")}
+        ${pilihanYaTidak("punyaPenyakitMenular","Penyakit menular")}
+        ${pilihanYaTidak("sedangSakit","Sedang sakit")}
+        ${pilihanYaTidak("hamilAtauMenyusui","Hamil atau menyusui")}
+        <p class="teks-bantu form-penuh">Rentang layak: Hb 12,5-17,0 g/dL; sistolik 90-160 mmHg; diastolik 60-100 mmHg; berat minimal 45 kg.</p>
+        <div id="infoPendonorSkrining" class="ringkasan-jadwal form-penuh">Pilih pendonor untuk melihat informasi profil dan interval donor.</div>
+        <button class="tombol form-penuh">Evaluasi kelayakan</button>
+      </form>
+      <div id="hasilSkrining" aria-live="polite"></div>
+    </article></div>`;
+  tampilMaskot($("#maskotSkrining"),"maskot-penasaran",{ukuran:"md"});
   const pemilih=$("#pendonorId");
   const cari=$("#cariPendonorSkrining");
   const berat=$("#beratKg");
@@ -228,7 +590,7 @@ async function layarSkrining(idPendonorDipilih=""){
     berat.value=p.beratKg;
     const donorTerakhir=p.tanggalDonorTerakhir?amanHtml(p.tanggalDonorTerakhir):"Belum pernah donor";
     const interval=p.interval56Terpenuhi?"Terpenuhi":"Belum terpenuhi";
-    info.innerHTML=`<b>${amanHtml(p.nama)} (${amanHtml(p.id)})</b><br>Golongan darah: ${amanHtml(labelGolongan(p.golonganDarah))}<br>Donor terakhir: ${donorTerakhir}<br>Interval 56 hari: ${amanHtml(interval)}`;
+    info.innerHTML=`<b>${amanHtml(p.nama)} (${amanHtml(p.id)})</b><br>Golongan darah: ${amanHtml(p.golonganDarah?labelGolongan(p.golonganDarah):"Belum diisi")}<br>Donor terakhir: ${donorTerakhir}<br>Interval 56 hari: ${amanHtml(interval)}${p.golonganDarah?"":"<br>Lengkapi golongan darah melalui menu Data Pendonor sebelum skrining."}`;
   }
   function saringPendonor(){
     const teksCari=cari.value.trim().toLowerCase();
@@ -238,11 +600,23 @@ async function layarSkrining(idPendonorDipilih=""){
     if(cocok.some(p=>p.id===pilihanSebelumnya))pemilih.value=pilihanSebelumnya;
     perbaruiInfoPendonor();
   }
-  cari.addEventListener("input",saringPendonor);
+  let pewaktuCariSkrining;
+  cari.addEventListener("input",()=>{
+    clearTimeout(pewaktuCariSkrining);
+    pewaktuCariSkrining=setTimeout(()=>{
+      if(document.contains(cari))saringPendonor();
+    },250);
+  });
   pemilih.addEventListener("change",perbaruiInfoPendonor);
   perbaruiInfoPendonor();
   $("#formSkrining").onsubmit=async e=>{
     e.preventDefault();
+    const pendonorDipilih=daftarPerId.get(pemilih.value);
+    if(!pendonorDipilih?.golonganDarah){
+      tampilkanToast("Lengkapi golongan darah pendonor melalui menu Data Pendonor sebelum skrining.","gagal");
+      await bukaTab("Data Pendonor");
+      return;
+    }
     const selesai=kunciAksi(e.currentTarget);if(!selesai)return;
     const b=Object.fromEntries(new FormData(e.target).entries());
     b.punyaPenyakitMenular=b.punyaPenyakitMenular==="ya";
@@ -251,11 +625,26 @@ async function layarSkrining(idPendonorDipilih=""){
     try{
       const d=await panggil("/api/screening",{method:"POST",body:JSON.stringify(b)});
       const hasil=$("#hasilSkrining");
-      if(!d.layak){      hasil.innerHTML=`<article class="kartu status-kritis" style="margin-top:12px"><b>Belum layak donor</b><p>${amanHtml(d.pesan)}</p></article>`;return}
-      hasil.innerHTML=`<article class="kartu" style="margin-top:12px"><b class="status-aman">Lolos skrining awal</b><p>${amanHtml(d.pesan)}</p><p>Donasi baru dicatat setelah Anda menekan tombol berikut.</p><button id="catatDonasi" class="tombol">Konfirmasi dan catat donasi</button></article>`;
+      if(!d.layak){
+        hasil.innerHTML=`<article class="kartu status-kritis" style="margin-top:12px"><b>Belum layak donor</b><p>${amanHtml(d.pesan)}</p></article>`;
+        return;
+      }
+      $("#alurSkrining").dataset.tahap="2";
+      hasil.innerHTML=`<article class="kartu hasil-skrining-layak" style="margin-top:12px"><div id="maskotSkriningLayak" class="maskot-result" hidden></div><b class="status-aman">Lolos skrining awal</b><p>${amanHtml(d.pesan)}</p><p>Donasi baru dicatat setelah Anda menekan tombol berikut.</p><button id="catatDonasi" class="tombol">Konfirmasi dan catat donasi</button></article>`;
+      tampilMaskot($("#maskotSkriningLayak"),"maskot-peduli",{ukuran:"md"});
       $("#catatDonasi").onclick=async event=>{
         const selesaiDonasi=kunciAksi(event.currentTarget);if(!selesaiDonasi)return;
-        try{const dicatat=await panggil("/api/donations",{method:"POST",body:JSON.stringify(b)});if(dicatat.layak===false){hasil.innerHTML=`<article class="kartu status-kritis"><b>Donasi tidak dicatat</b><p>${amanHtml(dicatat.pesan)}</p></article>`;tampilkanToast(dicatat.pesan,"gagal");return}hasil.innerHTML=`<article class="kartu status-aman"><b>Donasi berhasil dicatat</b><p>${amanHtml(dicatat.pesan)} • ${amanHtml(dicatat.idSesi)}</p></article>`;tampilkanToast(dicatat.pesan)}
+        try{
+          const dicatat=await panggil("/api/donations",{method:"POST",body:JSON.stringify(b)});
+          if(dicatat.layak===false){
+            hasil.innerHTML=`<article class="kartu status-kritis"><b>Donasi tidak dicatat</b><p>${amanHtml(dicatat.pesan)}</p></article>`;
+            tampilkanToast(dicatat.pesan,"gagal");
+            return;
+          }
+          $("#alurSkrining").dataset.tahap="3";
+          hasil.innerHTML=`<article class="kartu status-aman"><b>Donasi berhasil dicatat</b><p>${amanHtml(dicatat.pesan)} • ${amanHtml(dicatat.idSesi)}</p></article>`;
+          tampilkanToast(dicatat.pesan);
+        }
         catch(x){tampilkanToast(x.message,"gagal")}
         finally{selesaiDonasi()}
       };
@@ -300,7 +689,7 @@ async function layarStok(){
     pewaktuPencarian=setTimeout(()=>{
       if(!document.contains(badanTabel))return;
       halaman=0;renderHalamanStok();
-    },120);
+    },250);
   });
   ["#filterGolongan","#filterJenis","#filterStatus"].forEach(pemilih=>
     $(pemilih).addEventListener("change",()=>{halaman=0;renderHalamanStok()})
@@ -315,8 +704,9 @@ async function layarStok(){
 }
 async function layarRumahSakit(){
   const data=await panggil("/api/hospitals");
-  const baris=(data.rumahSakit||[]).map(r=>`<tr><td data-label="ID">${amanHtml(r.idRumahSakit)}</td><td data-label="Nama">${amanHtml(r.nama)}</td><td data-label="Alamat">${amanHtml(r.alamat)}</td><td data-label="Telepon">${amanHtml(r.telepon)}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol sekunder" data-edit-rumah-sakit="${amanHtml(r.idRumahSakit)}">Edit</button><button class="tombol sekunder" data-hapus-rumah-sakit="${amanHtml(r.idRumahSakit)}">Hapus</button></div></td></tr>`).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Rumah Sakit</h1><div class="grid-dua"><article class="kartu"><h2>Daftar Rumah Sakit</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="5">Belum ada data rumah sakit.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormRumahSakit">Tambah Rumah Sakit</h2><form id="formRumahSakit" class="grid-form"><input id="idRumahSakit" name="idRumahSakit" type="hidden">${lapangan("nama","Nama","text","Nama rumah sakit")}${lapangan("alamat","Alamat","text","Alamat")}${lapangan("telepon","Telepon","tel","022...")}<div class="aksi" style="grid-column:1/-1"><button class="tombol">Simpan</button><button id="batalEditRumahSakit" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  const baris=(data.rumahSakit||[]).map(r=>`<tr><td data-label="ID">${amanHtml(r.idRumahSakit)}</td><td data-label="Nama">${amanHtml(r.nama)}</td><td data-label="Alamat">${amanHtml(r.alamat)}, ${amanHtml(r.kota)}</td><td data-label="Telepon">${amanHtml(r.telepon)}</td><td data-label="Penanggung jawab">${amanHtml(r.namaPenanggungJawab)}</td><td data-label="Status">${r.aktif?'<span class="badge status-aman">Aktif</span>':'<span class="badge status-kritis">Nonaktif</span>'}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol sekunder" data-edit-rumah-sakit="${amanHtml(r.idRumahSakit)}">Edit</button><button class="tombol sekunder" data-toggle-rumah-sakit="${amanHtml(r.idRumahSakit)}">${r.aktif?"Nonaktifkan":"Aktifkan"}</button></div></td></tr>`).join("");
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Rumah Sakit</h1><div class="grid-dua"><article class="kartu"><h2>Daftar Rumah Sakit</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Penanggung jawab</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="7">Belum ada data rumah sakit.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormRumahSakit">Tambah Rumah Sakit</h2><form id="formRumahSakit" class="grid-form"><input id="idRumahSakit" name="idRumahSakit" type="hidden">${lapangan("nama","Nama instansi","text","Nama rumah sakit")}${lapangan("alamat","Alamat","text","Alamat lengkap")}${lapangan("kota","Kota","text","Kota")}${lapangan("telepon","Nomor telepon","tel","Nomor telepon Indonesia")}${lapangan("namaPenanggungJawab","Nama penanggung jawab","text","Nama penanggung jawab")}<div class="aksi form-penuh"><button class="tombol">Simpan</button><button id="batalEditRumahSakit" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  siapkanPaginasiTabel($("#konten"));
   const form=$("#formRumahSakit");
   const resetForm=()=>{
     form.reset();$("#idRumahSakit").value="";
@@ -331,18 +721,21 @@ async function layarRumahSakit(){
     $("#idRumahSakit").value=rumah.idRumahSakit;
     $("#nama").value=rumah.nama;
     $("#alamat").value=rumah.alamat;
+    $("#kota").value=rumah.kota;
     $("#telepon").value=rumah.telepon;
+    $("#namaPenanggungJawab").value=rumah.namaPenanggungJawab;
     $("#judulFormRumahSakit").textContent=`Edit Rumah Sakit ${rumah.idRumahSakit}`;
     $("#batalEditRumahSakit").hidden=false;
     selesai();
   });
-  $$("[data-hapus-rumah-sakit]").forEach(tombol=>tombol.onclick=async event=>{
+  $$("[data-toggle-rumah-sakit]").forEach(tombol=>tombol.onclick=async event=>{
     const pemicu=event.currentTarget,selesai=kunciAksi(pemicu);if(!selesai)return;
-    const rumah=(data.rumahSakit||[]).find(item=>item.idRumahSakit===pemicu.dataset.hapusRumahSakit);
+    const rumah=(data.rumahSakit||[]).find(item=>item.idRumahSakit===pemicu.dataset.toggleRumahSakit);
     try{
-      if(!rumah||!await dialogKonfirmasi(`Hapus rumah sakit ${rumah.nama}?`))return;
-      await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"DELETE"});
-      tampilkanToast("Data rumah sakit dihapus");await layarRumahSakit();
+      if(!rumah||!await dialogKonfirmasi(`${rumah.aktif?"Nonaktifkan":"Aktifkan"} rumah sakit ${rumah.nama}?`))return;
+      if(rumah.aktif)await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"DELETE"});
+      else await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"PUT",body:JSON.stringify({...rumah,aktif:true})});
+      tampilkanToast(`Rumah sakit ${rumah.aktif?"dinonaktifkan":"diaktifkan"}`);await layarRumahSakit();
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   });
   form.onsubmit=async event=>{
@@ -353,7 +746,7 @@ async function layarRumahSakit(){
       const respons=await panggil(id?`/api/hospitals/${encodeURIComponent(id)}`:"/api/hospitals",{
         method:id?"PUT":"POST",body:JSON.stringify(dataForm)
       });
-      tampilkanToast(respons.pesan||"Data rumah sakit tersimpan");resetForm();await layarRumahSakit();
+      tampilkanToast(id?"Data rumah sakit diperbarui":`Rumah sakit ${respons.idRumahSakit||""} berhasil dibuat`);resetForm();await layarRumahSakit();
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   };
 }
@@ -362,24 +755,35 @@ async function layarStaf(){
   const rumahSakit=dataRumahSakit.rumahSakit||[];
   const rumahSakitPerId=new Map(rumahSakit.map(r=>[r.idRumahSakit,r.nama]));
   const labelPeran={ADMIN:"Admin",PETUGAS_DONOR:"Petugas Donor",PETUGAS_RS:"Petugas RS"};
-  const baris=(dataStaf.staf||[]).map(s=>`<tr><td data-label="ID">${amanHtml(s.idStaf)}</td><td data-label="Nama">${amanHtml(s.nama)}</td><td data-label="Telepon">${amanHtml(s.telepon)}</td><td data-label="Tanggal lahir">${amanHtml(s.tanggalLahir)}</td><td data-label="Peran">${amanHtml(labelPeran[s.peran]||s.peran)}</td><td data-label="Rumah sakit">${amanHtml(rumahSakitPerId.get(s.idRumahSakit)||"-")}</td><td data-label="Tindakan"><button class="tombol sekunder" data-edit-staf="${amanHtml(s.idStaf)}">Edit / Reset Kata Sandi</button></td></tr>`).join("");
-  const pilihanRumahSakit='<option value="">Pilih rumah sakit</option>'+rumahSakit.map(r=>`<option value="${amanHtml(r.idRumahSakit)}">${amanHtml(r.nama)}</option>`).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="7">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama</label><input id="namaStaf" name="nama" required minlength="2"></div><div class="lapangan"><label for="teleponStaf">Telepon</label><input id="teleponStaf" name="telepon" type="tel" required placeholder="0812..."></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{maks:tanggalHariIni()})}${lapangan("peran","Peran","select","",'<option value="ADMIN">Admin</option><option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi awal</label><input id="kataSandiStaf" name="password" type="password" autocomplete="new-password" required></div><div class="aksi" style="grid-column:1/-1"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  const baris=(dataStaf.staf||[]).map(s=>`<tr><td data-label="ID">${amanHtml(s.idStaf)}</td><td data-label="Nama">${amanHtml(s.nama)}</td><td data-label="Telepon">${amanHtml(s.telepon)}</td><td data-label="Tanggal lahir">${amanHtml(s.tanggalLahir)}</td><td data-label="Peran">${amanHtml(labelPeran[s.peran]||s.peran)}</td><td data-label="Rumah sakit">${amanHtml(rumahSakitPerId.get(s.idRumahSakit)||"-")}</td><td data-label="Kata sandi">${s.wajibGantiKataSandi?'<span class="badge status-peringatan">Wajib diganti</span>':'<span class="badge status-aman">Aktif</span>'}</td><td data-label="Tindakan"><button class="tombol sekunder" data-edit-staf="${amanHtml(s.idStaf)}">Edit / Reset Kata Sandi</button></td></tr>`).join("");
+  const pilihanRumahSakit='<option value="">Pilih rumah sakit</option>'+rumahSakit.filter(r=>r.aktif).map(r=>`<option value="${amanHtml(r.idRumahSakit)}">${amanHtml(r.nama)}</option>`).join("");
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><p class="teks-bantu panduan-staf">Petugas Donor dan Petugas RS dibuat oleh Admin. Pendonor mendaftar sendiri dari halaman login.</p><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Kata sandi</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="8">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama lengkap</label><input id="namaStaf" name="nama" required minlength="2" autocomplete="name"></div><div class="lapangan"><label for="teleponStaf">Nomor HP</label><input id="teleponStaf" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}${lapangan("peran","Peran","select","",'<option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi sementara (minimal 8 karakter)</label><input id="kataSandiStaf" name="password" type="password" minlength="8" autocomplete="new-password" required></div><label class="pilihan-centang"><input id="wajibGantiKataSandi" name="wajibGantiKataSandi" type="checkbox" checked><span>Wajib ganti kata sandi saat login pertama</span></label><div class="aksi form-penuh"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  siapkanPaginasiTabel($("#konten"));
+  siapkanLihatSandi($("#formStaf"));
   const form=$("#formStaf");
   const tanggalInput=$("#tanggalLahir");
-  siapkanKalender(form);
+  siapkanDropdownTanggalLahir(form);
   const bidangRumahSakit=$("#idRumahSakit").closest(".lapangan");
+  const kataSandiInput=$("#kataSandiStaf"),wajibGanti=$("#wajibGantiKataSandi");
   const ubahTampilanRumahSakit=()=>{
     const wajib=$("#peran").value==="PETUGAS_RS";
     bidangRumahSakit.hidden=!wajib;$("#idRumahSakit").required=wajib;
+    if(!wajib)$("#idRumahSakit").value="";
   };
+  const ubahStatusCheckbox=()=>{wajibGanti.disabled=Boolean($("#idStaf").value)&&!kataSandiInput.value};
   $("#peran").addEventListener("change",ubahTampilanRumahSakit);
+  kataSandiInput.addEventListener("input",ubahStatusCheckbox);
   const resetForm=()=>{
+    $("#peran").disabled=false;
     form.reset();$("#idStaf").value="";
+    $$("#peran option[data-edit-only]").forEach(option=>option.remove());
+    $$("#idRumahSakit option[data-edit-only]").forEach(option=>option.remove());
     $("#judulFormStaf").textContent="Buat Akun Staf";
-    $("#labelKataSandiStaf").textContent="Kata sandi awal";
-    $("#kataSandiStaf").required=true;
+    $("#labelKataSandiStaf").textContent="Kata sandi sementara (minimal 8 karakter)";
+    kataSandiInput.required=true;kataSandiInput.minLength=8;wajibGanti.disabled=false;
     $("#batalEditStaf").hidden=true;
+    $("#peran").dispatchEvent(new Event("change",{bubbles:true}));
+    $("#idRumahSakit").dispatchEvent(new Event("change",{bubbles:true}));
     ubahTampilanRumahSakit();
   };
   $("#batalEditStaf").onclick=resetForm;
@@ -390,13 +794,28 @@ async function layarStaf(){
     $("#idStaf").value=staf.idStaf;
     $("#namaStaf").value=staf.nama;
     $("#teleponStaf").value=staf.telepon;
-    tanggalInput.value=staf.tanggalLahir;
-    $("#tanggalLahir-tampilan").value=new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"long",year:"numeric"}).format(new Date(`${staf.tanggalLahir}T12:00:00`));
+    aturTanggalDropdown(form,staf.tanggalLahir);
+    if(staf.peran==="ADMIN"&&!Array.from($("#peran").options).some(option=>option.value==="ADMIN")){
+      const option=new Option("Admin","ADMIN");option.dataset.editOnly="true";$("#peran").add(option);
+    }
     $("#peran").value=staf.peran;
+    $("#peran").disabled=true;
+    $("#peran").dispatchEvent(new Event("change",{bubbles:true}));
+    if(staf.idRumahSakit&&!Array.from($("#idRumahSakit").options).some(option=>option.value===staf.idRumahSakit)){
+      const rumah=rumahSakit.find(item=>item.idRumahSakit===staf.idRumahSakit);
+      if(rumah){
+        const option=new Option(`${rumah.nama} (nonaktif)`,rumah.idRumahSakit);
+        option.dataset.editOnly="true";$("#idRumahSakit").add(option);
+      }
+    }
     $("#idRumahSakit").value=staf.idRumahSakit||"";
+    $("#idRumahSakit").dispatchEvent(new Event("change",{bubbles:true}));
     $("#kataSandiStaf").value="";
-    $("#kataSandiStaf").required=false;
-    $("#labelKataSandiStaf").textContent="Kata sandi baru (opsional)";
+    kataSandiInput.required=false;kataSandiInput.minLength=8;
+    wajibGanti.checked=true;
+    ubahStatusCheckbox();
+    wajibGanti.checked=Boolean(staf.wajibGantiKataSandi);
+    $("#labelKataSandiStaf").textContent="Kata sandi baru (opsional, minimal 8 karakter)";
     $("#judulFormStaf").textContent=`Edit Akun ${staf.idStaf}`;
     $("#batalEditStaf").hidden=false;ubahTampilanRumahSakit();
     selesai();
@@ -409,11 +828,13 @@ async function layarStaf(){
     const id=$("#idStaf").value;
     if(dataForm.peran!=="PETUGAS_RS")delete dataForm.idRumahSakit;
     if(id&&!dataForm.password)delete dataForm.password;
+    if(!id||dataForm.password)dataForm.wajibGantiKataSandi=wajibGanti.checked;
+    else delete dataForm.wajibGantiKataSandi;
     try{
-      await panggil(id?`/api/staff/${encodeURIComponent(id)}`:"/api/staff",{
+      const hasil=await panggil(id?`/api/staff/${encodeURIComponent(id)}`:"/api/staff",{
         method:id?"PUT":"POST",body:JSON.stringify(dataForm)
       });
-      tampilkanToast(id?"Data staf diperbarui":"Akun staf berhasil dibuat");
+      tampilkanToast(id?`Data ${hasil.idStaf} diperbarui`:`Akun ${hasil.idStaf} berhasil dibuat. Catat ID ini.`);
       resetForm();await layarStaf();
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   };
@@ -422,6 +843,7 @@ async function layarStaf(){
 async function layarPermintaan(){
   const [antrean,d]=await Promise.all([panggil("/api/requests/queue"),panggil("/api/requests")]);
   const posisi=new Map(antrean.antrean.map(r=>[r.idPermintaan,r]));
+  const permintaanKosong=d.permintaan.length===0;
   const permintaanSaya=d.permintaan.map(r=>{
     const urutan=posisi.get(r.idPermintaan);
     const posisiTeks=urutan?`#${urutan.posisiAntrean} dari ${urutan.totalAntrean}`:r.status==="DITOLAK"?"Ditolak":r.status==="TERPENUHI"?"Selesai":"Tidak dalam antrean";
@@ -434,7 +856,8 @@ async function layarPermintaan(){
     const alasan=r.status==="DITOLAK"&&r.alasanPenolakan?`<br>Alasan penolakan: ${amanHtml(r.alasanPenolakan)}`:"";
     return `<p><b>${amanHtml(r.idPermintaan)}</b> • Posisi: ${amanHtml(posisiTeks)}<br>Status: ${badgeStatus(r.status)}${alasan}</p>`;
   }).join("")||"<p>Belum ada permintaan dalam antrean.</p>";
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Permintaan Rumah Sakit</h1><div class="grid-dua"><article class="kartu"><h2>Ajukan Permintaan</h2><form id="formPermintaan" class="grid-form">${lapangan("golonganDarah","Golongan darah","select","",golonganPilihan())}${lapangan("jenisProduk","Jenis produk","select","",`<option value="PRC">${amanHtml(labelEnum("PRC"))}</option><option value="FFP">${amanHtml(labelEnum("FFP"))}</option>`)}${lapangan("jumlah","Jumlah kantong","number","1")}${lapangan("prioritas","Prioritas","select","",`<option value="BIASA">${amanHtml(labelEnum("BIASA"))}</option><option value="DARURAT">${amanHtml(labelEnum("DARURAT"))}</option><option value="KRITIS">${amanHtml(labelEnum("KRITIS"))}</option>`)}${lapangan("catatanKlinis","Catatan klinis","text","Kebutuhan pasien")}<button class="tombol" style="grid-column:1/-1">Ajukan Permintaan</button></form></article><article class="kartu"><h2>Permintaan Rumah Sakit Saya</h2>${permintaanSaya}</article><article class="kartu"><h2>Posisi Antrean Saya</h2>${posisiSaya}</article></div>`;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Permintaan Rumah Sakit</h1><div class="grid-dua"><article class="kartu"><h2>Ajukan Permintaan</h2><form id="formPermintaan" class="grid-form">${lapangan("golonganDarah","Golongan darah","select","",golonganPilihan())}${lapangan("jenisProduk","Jenis produk","select","",`<option value="PRC">${amanHtml(labelEnum("PRC"))}</option><option value="FFP">${amanHtml(labelEnum("FFP"))}</option>`)}${lapangan("jumlah","Jumlah kantong","number","1")}${lapangan("prioritas","Prioritas","select","",`<option value="BIASA">${amanHtml(labelEnum("BIASA"))}</option><option value="DARURAT">${amanHtml(labelEnum("DARURAT"))}</option><option value="KRITIS">${amanHtml(labelEnum("KRITIS"))}</option>`)}${lapangan("catatanKlinis","Catatan klinis","text","Kebutuhan pasien")}<button class="tombol" style="grid-column:1/-1">Ajukan Permintaan</button></form></article><article class="kartu"><h2>Permintaan Rumah Sakit Saya</h2>${permintaanSaya}${permintaanKosong?'<div class="empty-state maskot-empty-wrapper"><div id="maskotPermintaanKosong" class="maskot-empty-state" hidden></div><p>Permintaan yang Anda ajukan akan tercatat di sini.</p></div>':""}</article><article class="kartu"><h2>Posisi Antrean Saya</h2>${posisiSaya}</article></div>`;
+  if(permintaanKosong)tampilkanMaskotKosong($("#maskotPermintaanKosong"));
   $("#formPermintaan").onsubmit=async e=>{e.preventDefault();const selesai=kunciAksi(e.currentTarget);if(!selesai)return;const b=Object.fromEntries(new FormData(e.target).entries());b.jumlah=Number(b.jumlah);try{await panggil("/api/requests",{method:"POST",body:JSON.stringify(b)});tampilkanToast("Permintaan masuk antrean");layarPermintaan()}catch(x){tampilkanToast(x.message,"gagal")}finally{selesai()}};
 }
 async function layarAntreanDistribusi(hasilProses=null){
@@ -452,6 +875,7 @@ async function layarAntreanDistribusi(hasilProses=null){
   }).join("");
   const teratas=antrean.length>0;
   $("#konten").innerHTML=`<h1 class="judul-halaman">Antrean &amp; Distribusi</h1>${kartuHasil}<article class="kartu"><div class="aksi aksi-antrean"><h2>Antrean permintaan</h2><button id="prosesTeratas" class="tombol" ${teratas?"":"disabled"}>Proses teratas</button></div><div class="tabel-wrap"><table class="tabel"><thead><tr><th>Posisi (#)</th><th>Prioritas</th><th>ID</th><th>Rumah sakit</th><th>Golongan</th><th>Jenis</th><th>Terpenuhi/Jumlah</th><th>Status</th><th>Ketersediaan stok</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="10">Belum ada permintaan dalam antrean.</td></tr>'}</tbody></table></div></article>`;
+  siapkanPaginasiTabel($("#konten"));
   async function prosesTombol(tombol,idPermintaan=null){
     const selesai=kunciAksi(tombol);if(!selesai)return;
     try{
@@ -484,12 +908,15 @@ async function layarRiwayat(jenis="donation"){
   if(jenis==="donation"&&!bolehRiwayatDonasi)jenis="distribution";
   if(jenis==="distribution"&&!bolehRiwayatDistribusi)jenis="donation";
   const d=await panggil(`/api/history?type=${jenis}`);
+  const riwayatKosong=d.riwayat.length===0;
   const catatan=d.riwayat.map(r=>jenis==="donation"
     ?`<li>${amanHtml(r.idSesi)} • ${amanHtml(r.tanggalSesi)} • ${amanHtml(r.pendonor)} (${amanHtml(r.idPendonor)})</li>`
     :`<li>${amanHtml(r.waktuDistribusi)} • ${amanHtml(r.idKantong)} • Permintaan ${amanHtml(r.idPermintaan)} • ${amanHtml(labelGolongan(r.golonganDarah))} ${amanHtml(labelEnum(r.jenisProduk))}</li>`).join("");
   const tombolDonasi=bolehRiwayatDonasi?`<button class="tombol ${jenis==="donation"?"":"sekunder"}" id="riwayatDonasi">Riwayat Donasi</button>`:"";
   const tombolDistribusi=bolehRiwayatDistribusi?`<button class="tombol ${jenis==="distribution"?"":"sekunder"}" id="riwayatDistribusi">Riwayat Distribusi</button>`:"";
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Riwayat/Laporan</h1><div class="aksi" style="margin-bottom:12px">${tombolDonasi}${tombolDistribusi}</div><article class="kartu"><ul class="peringatan-daftar">${catatan||"<li>Tidak ada riwayat yang dapat ditampilkan untuk akun ini.</li>"}</ul></article>`;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Riwayat/Laporan</h1><div class="aksi" style="margin-bottom:12px">${tombolDonasi}${tombolDistribusi}</div><article class="kartu"><ul class="peringatan-daftar">${catatan}</ul>${riwayatKosong?'<div class="empty-state maskot-empty-wrapper"><div id="maskotRiwayatKosong" class="maskot-empty-state" hidden></div><p>Riwayat akan muncul setelah aktivitas donor atau distribusi tercatat.</p></div>':'<div id="maskotRiwayat" class="maskot-inline" hidden></div>'}</article>`;
+  if(riwayatKosong)tampilkanMaskotKosong($("#maskotRiwayatKosong"));
+  else tampilMaskot($("#maskotRiwayat"),"maskot-peduli",{ukuran:"md"});
   if(bolehRiwayatDonasi)$("#riwayatDonasi").onclick=()=>layarRiwayat("donation");
   if(bolehRiwayatDistribusi)$("#riwayatDistribusi").onclick=()=>layarRiwayat("distribution");
 }
@@ -497,6 +924,14 @@ function lapangan(nama,label,tipe="",placeholder="",pilihan="",batas={}){
   if(pilihan)return `<div class="lapangan"><label for="${nama}">${label}</label><select id="${nama}" name="${nama}">${pilihan}</select></div>`;
   if(tipe==="date"){
     const min=batas.min||(nama==="tanggalLahir"?"1900-01-01":""),maks=batas.maks||(nama==="tanggalLahir"?tanggalHariIni():"");
+    if(nama==="tanggalLahir"){
+      return `<div class="lapangan pemilih-tanggal-lahir" data-min="${amanHtml(min)}" data-maks="${amanHtml(maks)}"><label for="${nama}-tampilan">${label}</label><div class="tanggal-dropdown">
+        <select id="${nama}-tampilan" data-tanggal-bagian="hari" aria-label="Tanggal lahir, tanggal" required><option value="">Tgl</option></select>
+        <select data-tanggal-bagian="bulan" aria-label="Tanggal lahir, bulan" required><option value="">Bulan</option></select>
+        <select data-tanggal-bagian="tahun" aria-label="Tanggal lahir, tahun" required><option value="">Tahun</option></select>
+        <input id="${nama}" name="${nama}" type="hidden" data-tanggal-nilai>
+      </div></div>`;
+    }
     return `<div class="lapangan"><label for="${nama}-tampilan">${label}</label><div class="pemilih-tanggal" data-min="${min}" data-maks="${maks}">
       <div class="masukan-tanggal"><input id="${nama}-tampilan" type="text" readonly required placeholder="Pilih tanggal" data-tanggal-tampilan><input id="${nama}" name="${nama}" type="hidden" data-tanggal-nilai><button class="tombol-kalender" type="button" aria-label="Buka kalender" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></button></div>
       <div class="kalender" role="dialog" aria-label="Pilih tanggal" hidden><div class="kalender-kepala"><button type="button" data-bulan="-1" aria-label="Bulan sebelumnya">‹</button><select data-pilih-bulan aria-label="Pilih bulan"></select><select data-pilih-tahun aria-label="Pilih tahun"></select><button type="button" data-bulan="1" aria-label="Bulan berikutnya">›</button></div><div class="kalender-hari" aria-hidden="true"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div><div class="kalender-grid" role="grid"></div></div>
@@ -540,6 +975,26 @@ function tanggalHariIni(){
   const hari=new Date();
   return `${hari.getFullYear()}-${String(hari.getMonth()+1).padStart(2,"0")}-${String(hari.getDate()).padStart(2,"0")}`;
 }
+function tanggalMaksBooking(){
+  const hari=new Date();
+  hari.setDate(hari.getDate()+MAKS_HARI_BOOKING);
+  return `${hari.getFullYear()}-${String(hari.getMonth()+1).padStart(2,"0")}-${String(hari.getDate()).padStart(2,"0")}`;
+}
+function tanggalMaksAdmin(){
+  const hari=tanggalBatasUsia(17);
+  return `${hari.getFullYear()}-${String(hari.getMonth()+1).padStart(2,"0")}-${String(hari.getDate()).padStart(2,"0")}`;
+}
+function tanggalMinUsiaPendonor(){
+  const hari=tanggalBatasUsia(60);
+  return `${hari.getFullYear()}-${String(hari.getMonth()+1).padStart(2,"0")}-${String(hari.getDate()).padStart(2,"0")}`;
+}
+function tanggalBatasUsia(usia){
+  const hari=new Date();
+  const bulan=hari.getMonth();
+  hari.setFullYear(hari.getFullYear()-usia);
+  if(hari.getMonth()!==bulan)hari.setDate(0);
+  return hari;
+}
 function amanHtml(nilai){
   const pengganti={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
   return String(nilai??"").replace(/[&<>"']/g,karakter=>pengganti[karakter]);
@@ -554,7 +1009,105 @@ function kunciAksi(elemen){
 }
 function kelasStatusStok(jumlah){
   const nilai=Number(jumlah);
-  return nilai===0?"status-kritis":nilai<=4?"status-peringatan":"status-aman";
+  return nilai===0?"status-habis":nilai<5?"status-kritis":"status-aman";
+}
+function animasiAngkaStok(){
+  const angka=$$("[data-count]",$("#konten"));
+  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+    for(const elemen of angka)elemen.textContent=elemen.dataset.count;
+    return;
+  }
+  for(const elemen of angka){
+    const akhir=Number(elemen.dataset.count);
+    if(!Number.isFinite(akhir)||akhir<=0){elemen.textContent=String(akhir);continue}
+    const mulai=performance.now();
+    const bingkai=waktu=>{
+      const progress=Math.min((waktu-mulai)/260,1);
+      elemen.textContent=String(Math.round(akhir*(1-Math.pow(1-progress,3))));
+      if(progress<1)requestAnimationFrame(bingkai);
+    };
+    requestAnimationFrame(bingkai);
+  }
+}
+function siapkanDropdownTanggalLahir(konteks){
+  const namaBulan=Array.from({length:12},(_,indeks)=>
+    new Intl.DateTimeFormat("id-ID",{month:"long"}).format(new Date(2024,indeks,1))
+  );
+  for(const pembungkus of $$(".pemilih-tanggal-lahir",konteks)){
+    const hari=$('[data-tanggal-bagian="hari"]',pembungkus);
+    const bulan=$('[data-tanggal-bagian="bulan"]',pembungkus);
+    const tahun=$('[data-tanggal-bagian="tahun"]',pembungkus);
+    const nilai=$("[data-tanggal-nilai]",pembungkus);
+    const batasMin=pembungkus.dataset.min||"1900-01-01";
+    const batasMaks=pembungkus.dataset.maks||tanggalHariIni();
+    const tahunMin=Number(batasMin.slice(0,4));
+    const tahunMaks=Number(batasMaks.slice(0,4));
+    tahun.innerHTML='<option value="">Tahun</option>'+Array.from(
+      {length:tahunMaks-tahunMin+1},(_,indeks)=>tahunMaks-indeks
+    ).map(angka=>`<option value="${angka}">${angka}</option>`).join("");
+    bulan.innerHTML='<option value="">Bulan</option>'+namaBulan.map((nama,indeks)=>
+      `<option value="${indeks+1}">${nama}</option>`
+    ).join("");
+
+    const perbaruiBulan=()=>{
+      const tahunPilih=Number(tahun.value);
+      for(const pilihan of Array.from(bulan.options).slice(1)){
+        const kunci=`${tahunPilih}-${String(pilihan.value).padStart(2,"0")}`;
+        pilihan.disabled=Boolean(tahunPilih&&
+          ((batasMin&&kunci<batasMin.slice(0,7))||(batasMaks&&kunci>batasMaks.slice(0,7)))
+        );
+      }
+      if(bulan.selectedOptions[0]?.disabled)bulan.value="";
+    };
+    const perbaruiHari=()=>{
+      const hariSebelum=hari.value;
+      const tahunPilih=Number(tahun.value),bulanPilih=Number(bulan.value);
+      const jumlahHari=tahunPilih&&bulanPilih?new Date(tahunPilih,bulanPilih,0).getDate():31;
+      hari.innerHTML='<option value="">Tgl</option>'+Array.from(
+        {length:jumlahHari},(_,indeks)=>indeks+1
+      ).map(angka=>{
+        const iso=`${tahunPilih||"0000"}-${String(bulanPilih||1).padStart(2,"0")}-${String(angka).padStart(2,"0")}`;
+        const nonaktif=!tahunPilih||!bulanPilih||(batasMin&&iso<batasMin)||(batasMaks&&iso>batasMaks);
+        return `<option value="${angka}" ${nonaktif?"disabled":""}>${angka}</option>`;
+      }).join("");
+      if(hariSebelum&&!Array.from(hari.options).some(option=>option.value===hariSebelum&&!option.disabled))
+        hari.value="";
+      else if(hariSebelum)hari.value=hariSebelum;
+    };
+    const perbaruiNilai=()=>{
+      if(hari.value&&bulan.value&&tahun.value){
+        const iso=`${tahun.value}-${String(bulan.value).padStart(2,"0")}-${String(hari.value).padStart(2,"0")}`;
+        nilai.value=iso>=batasMin&&iso<=batasMaks?iso:"";
+      }else nilai.value="";
+      nilai.dispatchEvent(new Event("input",{bubbles:true}));
+      nilai.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    tahun.addEventListener("change",()=>{perbaruiBulan();perbaruiHari();perbaruiNilai()});
+    bulan.addEventListener("change",()=>{perbaruiHari();perbaruiNilai()});
+    hari.addEventListener("change",perbaruiNilai);
+    perbaruiBulan();perbaruiHari();
+    if(nilai.value){
+      const [tahunAwal,bulanAwal,hariAwal]=nilai.value.split("-");
+      tahun.value=tahunAwal;perbaruiBulan();
+      bulan.value=String(Number(bulanAwal));perbaruiHari();
+      hari.value=String(Number(hariAwal));
+    }
+    perbaruiNilai();
+  }
+}
+function aturTanggalDropdown(konteks,iso){
+  const pembungkus=$(".pemilih-tanggal-lahir",konteks);
+  if(!pembungkus)return;
+  const [tahun,bulan,hari]=String(iso).split("-");
+  const pilihTahun=$('[data-tanggal-bagian="tahun"]',pembungkus);
+  const pilihBulan=$('[data-tanggal-bagian="bulan"]',pembungkus);
+  const pilihHari=$('[data-tanggal-bagian="hari"]',pembungkus);
+  pilihTahun.value=tahun;
+  pilihTahun.dispatchEvent(new Event("change",{bubbles:true}));
+  pilihBulan.value=String(Number(bulan));
+  pilihBulan.dispatchEvent(new Event("change",{bubbles:true}));
+  pilihHari.value=String(Number(hari));
+  pilihHari.dispatchEvent(new Event("change",{bubbles:true}));
 }
 function siapkanKalender(konteks){
   for(const pembungkus of $$(".pemilih-tanggal",konteks)){
@@ -567,22 +1120,35 @@ function siapkanKalender(konteks){
     const pilihanTahun=$("[data-pilih-tahun]",pembungkus);
     const batasMin=pembungkus.dataset.min||"";
     const batasMaks=pembungkus.dataset.maks||"";
-    const hariAwal=nilai.value||tanggalHariIni();
+    let hariAwal=nilai.value||tanggalHariIni();
+    if(batasMin&&hariAwal<batasMin)hariAwal=batasMin;
+    if(batasMaks&&hariAwal>batasMaks)hariAwal=batasMaks;
     const tanggalAwal=new Date(`${hariAwal}T12:00:00`);
     let tahun=tanggalAwal.getFullYear();
     let bulan=tanggalAwal.getMonth();
     const namaBulan=Array.from({length:12},(_,indeks)=>new Intl.DateTimeFormat("id-ID",{month:"long"}).format(new Date(2024,indeks,1)));
+    const tahunIni=new Date().getFullYear();
+    const tahunMin=batasMin?Number(batasMin.slice(0,4)):tahunIni-100;
+    const tahunMaks=batasMaks?Number(batasMaks.slice(0,4)):tahunIni+50;
+    pilihanBulan.innerHTML=namaBulan.map((nama,indeks)=>
+      `<option value="${indeks}">${nama}</option>`
+    ).join("");
+    pilihanTahun.innerHTML=Array.from(
+      {length:tahunMaks-tahunMin+1},(_,indeks)=>tahunMin+indeks
+    ).map(angka=>`<option value="${angka}">${angka}</option>`).join("");
 
     function renderKalendar(){
-      const tahunIni=new Date().getFullYear();
-      const tahunMin=batasMin?Number(batasMin.slice(0,4)):tahunIni-100;
-      const tahunMaks=batasMaks?Number(batasMaks.slice(0,4)):tahunIni+50;
-      pilihanBulan.innerHTML=namaBulan.map((nama,indeks)=>{
-        const kunciBulan=`${tahun}-${String(indeks+1).padStart(2,"0")}`;
-        const nonaktif=(batasMin&&kunciBulan<batasMin.slice(0,7))||(batasMaks&&kunciBulan>batasMaks.slice(0,7));
-        return `<option value="${indeks}" ${indeks===bulan?"selected":""} ${nonaktif?"disabled":""}>${nama}</option>`;
-      }).join("");
-      pilihanTahun.innerHTML=Array.from({length:tahunMaks-tahunMin+1},(_,indeks)=>tahunMin+indeks).map(angka=>`<option value="${angka}" ${angka===tahun?"selected":""}>${angka}</option>`).join("");
+      pilihanBulan.value=String(bulan);
+      pilihanTahun.value=String(tahun);
+      for(const pilihan of Array.from(pilihanBulan.options)){
+        const kunciBulan=`${tahun}-${String(Number(pilihan.value)+1).padStart(2,"0")}`;
+        pilihan.disabled=(batasMin&&kunciBulan<batasMin.slice(0,7))||
+          (batasMaks&&kunciBulan>batasMaks.slice(0,7));
+      }
+      if(pilihanBulan.selectedOptions[0]?.disabled){
+        const pertamaTersedia=Array.from(pilihanBulan.options).find(pilihan=>!pilihan.disabled);
+        if(pertamaTersedia){bulan=Number(pertamaTersedia.value);pilihanBulan.value=pertamaTersedia.value}
+      }
       const tanggalPertama=new Date(tahun,bulan,1);
       const jumlahHari=new Date(tahun,bulan+1,0).getDate();
       const jarakAwal=(tanggalPertama.getDay()+6)%7;
@@ -641,6 +1207,34 @@ function siapkanKalender(konteks){
     renderKalendar();
   }
 }
+function siapkanLihatSandi(konteks){
+  for(const masukan of $$('input[type="password"]',konteks)){
+    if(masukan.dataset.lihatSandi==="siap")continue;
+    const lapanganSandi=masukan.closest(".lapangan");
+    if(!lapanganSandi)continue;
+    const pembungkus=document.createElement("div");
+    pembungkus.className="masukan-sandi";
+    const tombol=document.createElement("button");
+    tombol.className="tombol-lihat-sandi";
+    tombol.type="button";
+    tombol.setAttribute("aria-controls",masukan.id);
+    tombol.setAttribute("aria-label","Tampilkan kata sandi");
+    tombol.setAttribute("aria-pressed","false");
+    tombol.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    masukan.dataset.lihatSandi="siap";
+    lapanganSandi.insertBefore(pembungkus,masukan);
+    pembungkus.append(masukan,tombol);
+    tombol.addEventListener("click",()=>{
+      const tampilkan=masukan.type==="password";
+      masukan.type=tampilkan?"text":"password";
+      tombol.setAttribute("aria-label",tampilkan?"Sembunyikan kata sandi":"Tampilkan kata sandi");
+      tombol.setAttribute("aria-pressed",String(tampilkan));
+      tombol.innerHTML=tampilkan
+        ?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.4 0 2.7-.3 3.8-.8"/></svg>'
+        :'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    });
+  }
+}
 document.addEventListener("click",event=>{
   if(event.target instanceof Element&&!event.target.closest(".pemilih-tanggal")){
     $$(".kalender-terbuka").forEach(pembungkus=>{
@@ -661,8 +1255,19 @@ document.addEventListener("keydown",event=>{
 function tampilkanToast(pesan,jenis="sukses"){
   const t=$("#toast");if(!t)return;
   clearTimeout(pengaturToast);
-  t.textContent=pesan;t.className="toast tampil "+(jenis==="gagal"?"status-kritis":"status-aman");
-  pengaturToast=setTimeout(()=>t.className="toast",3000);
+  t.className="toast tampil "+(jenis==="gagal"?"status-kritis":"status-aman");
+  const teks=document.createElement("span");teks.className="toast-pesan";teks.textContent=pesan;
+  t.replaceChildren(teks);
+  if(jenis!=="gagal"){
+    const wadahMaskot=document.createElement("span");
+    t.append(wadahMaskot);
+    tampilMaskot(wadahMaskot,"maskot-senang",{ukuran:"sm",interaktif:false,toast:true});
+  }
+  pengaturToast=setTimeout(()=>{t.className="toast";t.replaceChildren()},3000);
+}
+function tampilkanMaskotKosong(wadah){
+  if(!wadah)return;
+  tampilMaskot(wadah,"maskot-tunjuk",{ukuran:"lg"});
 }
 function dialogKonfirmasi(pesan){
   return new Promise(selesai=>{
@@ -742,6 +1347,22 @@ function siapkanTema(){
 }
 function inisialNama(namaLengkap){
   return namaLengkap.trim().split(/\s+/).slice(0,2).map(kata=>kata[0]).join("").toUpperCase()||"DI";
+}
+function ikonNavigasi(namaTab){
+  const ikon={
+    "Dasbor":'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    "Data Pendonor":'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+    "Profil & Jadwal Saya":'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+    "Jadwal Donor":'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    "Skrining dan Donasi":'<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/>',
+    "Stok Darah":'<path d="M12 3s6 7 6 12a6 6 0 0 1-12 0c0-5 6-12 6-12Z"/>',
+    "Rumah Sakit":'<path d="M3 21h18M5 21V5h14v16M9 9h2m2 0h2m-6 4h2m2 0h2m-6 4h2m2 0h2M10 5V3h4v2"/>',
+    "Akun Staf":'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m1 9a5 5 0 0 1 4 5"/>',
+    "Antrean & Distribusi":'<path d="M8 4H5v17h14V4h-3M9 3h6v4H9zM8 12h8m-8 4h8"/>',
+    "Permintaan Rumah Sakit":'<path d="M6 3h9l4 4v14H6zM15 3v5h5M9 12h6m-6 4h6"/>',
+    "Riwayat/Laporan":'<path d="M4 19V5m0 14h17M8 16l3-4 3 2 5-7"/>'
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${ikon[namaTab]||ikon["Dasbor"]}</svg>`;
 }
 function perbaruiSemuaTombolTema(){
   $$(".tombol-tema").forEach(perbaruiTombolTema);

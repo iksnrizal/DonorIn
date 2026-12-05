@@ -17,7 +17,9 @@ import java.util.*;
 
 /** Handler API JSON dan autentikasi sesi. */
 public class PelayanServer implements HttpHandler {
-    private final PengelolaDatabase database;
+    private static final long MAKS_HARI_BOOKING = 60;
+    private static final String ID_ADMIN_AWAL = "STF-0001";
+    private final boolean modeDemo;
     private final PendonorRepository pendonorRepository;
     private final StafRepository stafRepository;
     private final RumahSakitRepository rumahSakitRepository;
@@ -33,7 +35,11 @@ public class PelayanServer implements HttpHandler {
     private final Map<String,SesiPengguna> sesi=new java.util.concurrent.ConcurrentHashMap<>();
 
     public PelayanServer(PengelolaDatabase database){
-        this.database=database;
+        this(database, false);
+    }
+
+    public PelayanServer(PengelolaDatabase database, boolean modeDemo){
+        this.modeDemo=modeDemo;
         pendonorRepository=new PendonorRepository(database);
         stafRepository=new StafRepository(database);
         rumahSakitRepository=new RumahSakitRepository(database);
@@ -53,7 +59,11 @@ public class PelayanServer implements HttpHandler {
         String path=exchange.getRequestURI().getPath();
         try{
             Map<String,Object> hasil;
-            if(method.equals("POST")&&path.equals("/api/login"))hasil=login(exchange);
+            if(method.equals("GET")&&path.equals("/api/setup/status"))hasil=statusSetup(exchange);
+            else if(method.equals("POST")&&(path.equals("/api/setup")||path.equals("/api/setup/admin")))hasil=buatAdminAwal(exchange);
+            else if(method.equals("POST")&&path.equals("/api/login"))hasil=login(exchange);
+            else if(method.equals("POST")&&path.equals("/api/account/password"))hasil=gantiKataSandi(exchange);
+            else if(method.equals("POST")&&path.equals("/api/donors/register"))hasil=daftarPendonor(exchange);
             else if(method.equals("GET")&&path.equals("/api/session"))hasil=detailSesi(exchange);
             else if(method.equals("GET")&&path.equals("/api/dashboard"))hasil=dasbor(exchange);
             else if(method.equals("GET")&&path.equals("/api/lokasi-donor"))hasil=lokasiDonor(exchange);
@@ -75,6 +85,53 @@ public class PelayanServer implements HttpHandler {
         catch(Exception e){balas(exchange,500,Map.of("pesan","Terjadi kesalahan server: "+e.getMessage()));}
     }
 
+    private Map<String,Object> statusSetup(HttpExchange exchange){
+        boolean setupRequired=!adaAdmin();
+        return Map.of("demoMode",modeDemo,"setupRequired",setupRequired,
+            "setupAllowed",setupRequired&&permintaanDariLoopback(exchange));
+    }
+
+    private synchronized Map<String,Object> buatAdminAwal(HttpExchange exchange) throws Exception {
+        if(!permintaanDariLoopback(exchange))
+            throw new ApiException(403,"Pembuatan admin awal hanya tersedia dari komputer ini");
+        if(adaAdmin())
+            throw new ApiException(403,"Setup admin awal hanya tersedia sebelum admin pertama dibuat");
+        if(stafRepository.findById(ID_ADMIN_AWAL).isPresent())
+            throw new ApiException(403,"ID admin awal sudah digunakan dan setup tidak dapat dilanjutkan");
+
+        Map<String,Object> data=bacaObjek(exchange);
+        LocalDate tanggalLahir;
+        try{
+            tanggalLahir=LocalDate.parse(teks(data,"tanggalLahir"));
+        }catch(DateTimeException e){
+            throw new ApiException(400,"Tanggal lahir tidak valid. Pilih tanggal lengkap.");
+        }
+        if(tanggalLahir.isAfter(LocalDate.now()))
+            throw new ApiException(400,"Tanggal lahir tidak boleh di masa depan");
+        if(tanggalLahir.isAfter(LocalDate.now().minusYears(17)))
+            throw new ApiException(400,"Administrator harus berusia sekurang-kurangnya 17 tahun");
+        String telepon=normalisasiTeleponIndonesia(teks(data,"telepon"));
+        String kataSandi=teks(data,"password");
+        if(kataSandi.length()<8)
+            throw new ApiException(400,"Kata sandi harus terdiri dari sedikitnya 8 karakter");
+        if(!kataSandi.equals(teks(data,"konfirmasiPassword")))
+            throw new ApiException(400,"Konfirmasi kata sandi tidak cocok");
+
+        Admin admin=new Admin(ID_ADMIN_AWAL,teks(data,"nama"),telepon,tanggalLahir);
+        admin.setHashKataSandi(PenghashSandi.buatHash(kataSandi));
+        stafRepository.save(admin);
+        return Map.of("id",admin.getId(),"nama",admin.getNama());
+    }
+
+    private boolean adaAdmin(){
+        return stafRepository.findAll().stream().anyMatch(orang->"ADMIN".equals(orang.getPeran()));
+    }
+
+    private boolean permintaanDariLoopback(HttpExchange exchange){
+        return exchange.getRemoteAddress()!=null&&exchange.getRemoteAddress().getAddress()!=null&&
+            exchange.getRemoteAddress().getAddress().isLoopbackAddress();
+    }
+
     private SesiPengguna autentikasi(HttpExchange exchange) throws ApiException{
         String token=exchange.getRequestHeaders().getFirst("Authorization");
         if(token!=null&&token.startsWith("Bearer "))token=token.substring(7);
@@ -83,6 +140,9 @@ public class PelayanServer implements HttpHandler {
             if(token!=null)sesi.remove(token);
             throw new ApiException(401,"Sesi tidak valid atau sudah kedaluwarsa");
         }
+        if(pengguna.orang.isWajibGantiKataSandi()&&
+            !exchange.getRequestURI().getPath().equals("/api/account/password"))
+            throw new ApiException(403,"Ganti kata sandi sebelum menggunakan aplikasi");
         return pengguna;
     }
     private void periksaPeran(SesiPengguna pengguna,String... peran) throws ApiException{
@@ -95,8 +155,27 @@ public class PelayanServer implements HttpHandler {
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(24));
         sesi.put(token,new SesiPengguna(orang,Instant.now().plus(Duration.ofHours(2))));
         Map<String,Object> hasil=new LinkedHashMap<>();
-        hasil.put("token",token);hasil.put("id",orang.getId());hasil.put("nama",orang.getNama());hasil.put("peran",orang.getPeran());hasil.put("menu",orang.getMenuAkses());
+        hasil.put("token",token);hasil.put("id",orang.getId());hasil.put("nama",orang.getNama());
+        hasil.put("peran",orang.getPeran());hasil.put("menu",orang.getMenuAkses());
+        hasil.put("wajibGantiKataSandi",orang.isWajibGantiKataSandi());
         return hasil;
+    }
+    private Map<String,Object> gantiKataSandi(HttpExchange exchange)throws Exception{
+        SesiPengguna pengguna=autentikasi(exchange);
+        Map<String,Object> body=bacaObjek(exchange);
+        String lama=teks(body,"kataSandiLama");
+        String baru=teks(body,"kataSandiBaru");
+        if(!pengguna.orang.verifikasiKataSandi(lama))
+            throw new ApiException(400,"Kata sandi lama tidak sesuai");
+        if(baru.length()<8)
+            throw new ApiException(400,"Kata sandi baru harus terdiri dari sedikitnya 8 karakter");
+        if(!baru.equals(teks(body,"konfirmasiKataSandi")))
+            throw new ApiException(400,"Konfirmasi kata sandi tidak cocok");
+        pengguna.orang.setHashKataSandi(PenghashSandi.buatHash(baru));
+        pengguna.orang.setWajibGantiKataSandi(false);
+        if(pengguna.orang instanceof Pendonor pendonor)pendonorRepository.save(pendonor);
+        else stafRepository.save(pengguna.orang);
+        return Map.of("pesan","Kata sandi berhasil diperbarui");
     }
     private Map<String,Object> detailSesi(HttpExchange exchange)throws ApiException{
         Orang orang=autentikasi(exchange).orang;
@@ -154,11 +233,11 @@ public class PelayanServer implements HttpHandler {
         if(method.equals("POST")&&koleksi){
             periksaPeran(pengguna,"ADMIN","PETUGAS_DONOR");
             Map<String,Object>b=bacaObjek(exchange);
-            Pendonor p=new Pendonor(PembuatId.buat("DNR"),teks(b,"nama"),teks(b,"telepon"),LocalDate.parse(teks(b,"tanggalLahir")),GolonganDarah.valueOf(teks(b,"golonganDarah")),Double.parseDouble(teks(b,"beratKg")),teks(b,"alamat"));
+            Pendonor p=new Pendonor(PembuatId.buat("DNR"),teks(b,"nama"),normalisasiTeleponIndonesia(teks(b,"telepon")),LocalDate.parse(teks(b,"tanggalLahir")),GolonganDarah.valueOf(teks(b,"golonganDarah")),Double.parseDouble(teks(b,"beratKg")),teks(b,"alamat"));
             int usia=p.getUsia(LocalDate.now());
             if(usia<17||usia>60)throw new ApiException(400,"Usia pendonor saat pendaftaran harus 17-60 tahun");
-            String kataSandi=teks(b,"password","").trim();
-            if(kataSandi.isEmpty())kataSandi="pendonor123";
+            String kataSandi=teks(b,"password");
+            if(kataSandi.length()<8)throw new ApiException(400,"Kata sandi awal harus terdiri dari sedikitnya 8 karakter");
             p.setHashKataSandi(PenghashSandi.buatHash(kataSandi));
             pendonorRepository.save(p);
             return ringkasPendonor(p);
@@ -171,6 +250,11 @@ public class PelayanServer implements HttpHandler {
             Pendonor p=pendonorRepository.findById(id).orElseThrow(()->new ApiException(404,"Pendonor tidak ditemukan"));
             Map<String,Object> data=bacaObjek(exchange);
             LocalDate tanggalJadwal=LocalDate.parse(teks(data,"tanggalJadwal"));
+            LocalDate hariIni=LocalDate.now();
+            if(tanggalJadwal.isBefore(hariIni))
+                throw new ApiException(400,"Tanggal booking tidak boleh berada di masa lalu");
+            if(tanggalJadwal.isAfter(hariIni.plusDays(MAKS_HARI_BOOKING)))
+                throw new ApiException(400,"Tanggal booking maksimal 60 hari dari hari ini");
             if(p.memilikiJadwalAktif(LocalDate.now()))
                 throw new ApiException(400,"Anda sudah memiliki jadwal aktif. Silakan batalkan jadwal terlebih dahulu.");
             if(!p.isIntervalTerpenuhi(tanggalJadwal))
@@ -197,7 +281,7 @@ public class PelayanServer implements HttpHandler {
             Pendonor lama=pendonorRepository.findById(bagian[3]).orElseThrow(()->new ApiException(404,"Pendonor tidak ditemukan"));
             Map<String,Object>b=bacaObjek(exchange);
             if(b.containsKey("nama"))lama.setNama(teks(b,"nama"));
-            if(b.containsKey("telepon"))lama.setTelepon(teks(b,"telepon"));
+            if(b.containsKey("telepon"))lama.setTelepon(normalisasiTeleponIndonesia(teks(b,"telepon")));
             if(b.containsKey("golonganDarah"))lama.setGolonganDarah(GolonganDarah.valueOf(teks(b,"golonganDarah")));
             if(b.containsKey("beratKg"))lama.setBeratKg(Double.parseDouble(teks(b,"beratKg")));
             if(b.containsKey("alamat"))lama.setAlamat(teks(b,"alamat"));
@@ -217,6 +301,22 @@ public class PelayanServer implements HttpHandler {
             return Map.of("pesan","Data pendonor dihapus");
         }
         throw new ApiException(405,"Operasi pendonor tidak tersedia untuk peran atau alamat ini");
+    }
+    private Map<String,Object> daftarPendonor(HttpExchange exchange)throws Exception{
+        Map<String,Object> body=bacaObjek(exchange);
+        LocalDate tanggalLahir=LocalDate.parse(teks(body,"tanggalLahir"));
+        Pendonor pendonor=new Pendonor(buatIdPendonorBaru(),teks(body,"nama"),
+            normalisasiTeleponIndonesia(teks(body,"telepon")),tanggalLahir,
+            teks(body,"jenisKelamin"),teks(body,"alamat"));
+        int usia=pendonor.getUsia(LocalDate.now());
+        if(usia<17||usia>60)
+            throw new ApiException(400,"Usia pendonor saat pendaftaran harus 17-60 tahun");
+        String kataSandi=teks(body,"password");
+        if(kataSandi.length()<8)
+            throw new ApiException(400,"Kata sandi harus terdiri dari sedikitnya 8 karakter");
+        pendonor.setHashKataSandi(PenghashSandi.buatHash(kataSandi));
+        pendonorRepository.save(pendonor);
+        return ringkasPendonor(pendonor);
     }
     private Map<String,Object> jadwal(HttpExchange exchange)throws Exception{
         SesiPengguna pengguna=autentikasi(exchange);
@@ -286,28 +386,40 @@ public class PelayanServer implements HttpHandler {
         String[] bagian=path.split("/");
         boolean koleksi=path.equals("/api/hospitals")||path.equals("/api/hospitals/");
         String method=exchange.getRequestMethod();
-        if(method.equals("GET")&&koleksi)return Map.of("rumahSakit",rumahSakitRepository.findAll().stream().map(r->Map.<String,Object>of("idRumahSakit",r.getIdRumahSakit(),"nama",r.getNama(),"alamat",r.getAlamat(),"telepon",r.getTelepon())).toList());
-        if(method.equals("POST")&&koleksi){Map<String,Object>b=bacaObjek(exchange);RumahSakit r=new RumahSakit(PembuatId.buat("HSP"),teks(b,"nama"),teks(b,"alamat"),teks(b,"telepon"));rumahSakitRepository.save(r);return Map.of("pesan","Rumah sakit berhasil ditambahkan");}
+        if(method.equals("GET")&&koleksi)
+            return Map.of("rumahSakit",rumahSakitRepository.findAll().stream().map(this::ringkasRumahSakit).toList());
+        if(method.equals("POST")&&koleksi){
+            Map<String,Object>b=bacaObjek(exchange);
+            String nama=teks(b,"nama").trim();
+            if(rumahSakitRepository.namaSudahDipakai(nama,""))
+                throw new ApiException(409,"Nama rumah sakit sudah digunakan");
+            RumahSakit r=new RumahSakit(PembuatId.buat("HSP"),nama,teks(b,"alamat"),
+                teks(b,"kota"),normalisasiNomorTeleponIndonesia(teks(b,"telepon")),
+                teks(b,"namaPenanggungJawab"),true);
+            rumahSakitRepository.save(r);
+            return ringkasRumahSakit(r);
+        }
         if(bagian.length==4){
             RumahSakit rumah=rumahSakitRepository.findById(bagian[3]).orElseThrow(()->new ApiException(404,"Rumah sakit tidak ditemukan"));
-            if(method.equals("GET"))return Map.of("idRumahSakit",rumah.getIdRumahSakit(),"nama",rumah.getNama(),"alamat",rumah.getAlamat(),"telepon",rumah.getTelepon());
+            if(method.equals("GET"))return ringkasRumahSakit(rumah);
             if(method.equals("PUT")){
                 Map<String,Object>b=bacaObjek(exchange);
-                if(b.containsKey("nama"))rumah.setNama(teks(b,"nama"));
-                if(b.containsKey("alamat"))rumah.setAlamat(teks(b,"alamat"));
-                if(b.containsKey("telepon"))rumah.setTelepon(teks(b,"telepon"));
+                String nama=teks(b,"nama").trim();
+                if(rumahSakitRepository.namaSudahDipakai(nama,rumah.getIdRumahSakit()))
+                    throw new ApiException(409,"Nama rumah sakit sudah digunakan");
+                rumah.setNama(nama);
+                rumah.setAlamat(teks(b,"alamat"));
+                rumah.setKota(teks(b,"kota"));
+                rumah.setTelepon(normalisasiNomorTeleponIndonesia(teks(b,"telepon")));
+                rumah.setNamaPenanggungJawab(teks(b,"namaPenanggungJawab"));
+                if(b.containsKey("aktif"))rumah.setAktif(booleanWajib(b,"aktif"));
                 rumahSakitRepository.save(rumah);
-                return Map.of("pesan","Data rumah sakit berhasil diperbarui");
+                return ringkasRumahSakit(rumah);
             }
             if(method.equals("DELETE")){
-                try{
-                    rumahSakitRepository.delete(rumah.getIdRumahSakit());
-                }catch(IllegalStateException e){
-                    if(pelanggaranKunciAsing(e))
-                        throw new ApiException(409,"Rumah sakit tidak dapat dihapus karena sudah memiliki permintaan darah");
-                    throw e;
-                }
-                return Map.of("pesan","Data rumah sakit dihapus");
+                rumah.setAktif(false);
+                rumahSakitRepository.save(rumah);
+                return Map.of("pesan","Rumah sakit dinonaktifkan");
             }
         }
         throw new ApiException(405,"Operasi rumah sakit tidak tersedia");
@@ -321,11 +433,15 @@ public class PelayanServer implements HttpHandler {
             return Map.of("staf",stafRepository.findAll().stream().map(this::ringkasStaf).toList());
         if(method.equals("POST")&&koleksi){
             Map<String,Object> body=bacaObjek(exchange);
-            String peran=peranStaf(teks(body,"peran"));
+            String peran=peranStafBaru(teks(body,"peran"));
             String idRumahSakit=idRumahSakitStaf(body,peran,null);
-            Orang staf=buatObjekStaf(buatIdStafBaru(),teks(body,"nama"),teks(body,"telepon"),
+            Orang staf=buatObjekStaf(buatIdStafBaru(),teks(body,"nama"),normalisasiTeleponIndonesia(teks(body,"telepon")),
                 tanggalLahirStaf(body,null),peran,idRumahSakit);
-            staf.setHashKataSandi(PenghashSandi.buatHash(kataSandiStaf(body)));
+            String password=kataSandiStaf(body);
+            if(password.length()<8)throw new ApiException(400,"Kata sandi harus terdiri dari sedikitnya 8 karakter");
+            staf.setHashKataSandi(PenghashSandi.buatHash(password));
+            staf.setWajibGantiKataSandi(body.containsKey("wajibGantiKataSandi")
+                ?booleanWajib(body,"wajibGantiKataSandi"):true);
             stafRepository.save(staf);
             return ringkasStaf(staf);
         }
@@ -335,13 +451,21 @@ public class PelayanServer implements HttpHandler {
                 .orElseThrow(()->new ApiException(404,"Akun staf tidak ditemukan"));
             Map<String,Object> body=bacaObjek(exchange);
             String peran=peranStaf(body.containsKey("peran")?teks(body,"peran"):lama.getPeran());
+            if(!peran.equals(lama.getPeran()))
+                throw new ApiException(400,"Peran akun tidak dapat diubah setelah dibuat");
             String nama=body.containsKey("nama")?teks(body,"nama"):lama.getNama();
-            String telepon=body.containsKey("telepon")?teks(body,"telepon"):lama.getTelepon();
+            String telepon=body.containsKey("telepon")?normalisasiTeleponIndonesia(teks(body,"telepon")):lama.getTelepon();
             String idRumahSakit=idRumahSakitStaf(body,peran,lama);
             Orang terbaru=buatObjekStaf(lama.getId(),nama,telepon,tanggalLahirStaf(body,lama),
                 peran,idRumahSakit);
-            terbaru.setHashKataSandi(memintaResetKataSandi(body)
-                ?PenghashSandi.buatHash(kataSandiStaf(body)):lama.getHashKataSandi());
+            boolean reset=memintaResetKataSandi(body);
+            if(reset){
+                String password=kataSandiStaf(body);
+                if(password.length()<8)throw new ApiException(400,"Kata sandi harus terdiri dari sedikitnya 8 karakter");
+                terbaru.setHashKataSandi(PenghashSandi.buatHash(password));
+            }else terbaru.setHashKataSandi(lama.getHashKataSandi());
+            terbaru.setWajibGantiKataSandi(body.containsKey("wajibGantiKataSandi")
+                ?booleanWajib(body,"wajibGantiKataSandi"):reset||lama.isWajibGantiKataSandi());
             stafRepository.save(terbaru);
             return ringkasStaf(terbaru);
         }
@@ -355,10 +479,11 @@ public class PelayanServer implements HttpHandler {
             List<Map<String,Object>> antrean=new ArrayList<>();
             List<PermintaanDarah> terurut=new ArrayList<>(distribusiService.getAntrean());
             terurut.sort(Comparator.naturalOrder());
+            if(pengguna.orang instanceof PetugasRS rs)
+                terurut.removeIf(r->!r.getRumahSakit().getIdRumahSakit().equals(rs.getIdRumahSakit()));
             int jumlahAntrean=terurut.size();
             for(int i=0;i<terurut.size();i++){
                 PermintaanDarah r=terurut.get(i);
-                if(pengguna.orang instanceof PetugasRS rs&&!r.getRumahSakit().getIdRumahSakit().equals(rs.getIdRumahSakit()))continue;
                 Map<String,Object> ringkasan=ringkasPermintaan(r);
                 ringkasan.put("posisiAntrean",i+1);
                 ringkasan.put("totalAntrean",jumlahAntrean);
@@ -380,6 +505,7 @@ public class PelayanServer implements HttpHandler {
             periksaPeran(pengguna,"PETUGAS_RS");Map<String,Object>b=bacaObjek(exchange);
             String idRumah=((PetugasRS)pengguna.orang).getIdRumahSakit();
             RumahSakit rumah=rumahSakitRepository.findById(idRumah).orElseThrow(()->new ApiException(404,"Rumah sakit tidak ditemukan"));
+            if(!rumah.isAktif())throw new ApiException(403,"Rumah sakit akun ini sedang nonaktif");
             PermintaanDarah r=new PermintaanDarah(PembuatId.buat("REQ"),rumah,GolonganDarah.valueOf(teks(b,"golonganDarah")),JenisProduk.valueOf(teks(b,"jenisProduk")),Integer.parseInt(teks(b,"jumlah")),PrioritasPermintaan.valueOf(teks(b,"prioritas","BIASA")),LocalDateTime.now(),teks(b,"catatanKlinis",""));
             distribusiService.ajukanPermintaan(r);return ringkasPermintaan(r);
         }
@@ -437,9 +563,14 @@ public class PelayanServer implements HttpHandler {
         catch(InvalidPathException e){balasString(exchange,404,"Tidak ditemukan","text/plain");return;}
         if(nama.isAbsolute()||nama.startsWith("..")){balasString(exchange,404,"Tidak ditemukan","text/plain");return;}
         String sumber="static/"+nama.toString().replace('\\','/');
-        String mime=path.endsWith(".html")?"text/html":path.endsWith(".css")?"text/css":path.endsWith(".js")?"text/javascript":path.endsWith(".svg")?"image/svg+xml":path.endsWith(".png")?"image/png":path.endsWith(".json")?"application/json":"application/octet-stream";
-        exchange.getResponseHeaders().set("Content-Type",mime+"; charset=UTF-8");
-        exchange.getResponseHeaders().set("Cache-Control","no-store");
+        String pathKecil=path.toLowerCase(Locale.ROOT);
+        String mime=pathKecil.endsWith(".html")?"text/html":pathKecil.endsWith(".css")?"text/css":pathKecil.endsWith(".js")?"text/javascript":pathKecil.endsWith(".svg")?"image/svg+xml":pathKecil.endsWith(".png")?"image/png":pathKecil.endsWith(".webp")?"image/webp":pathKecil.endsWith(".jpg")||pathKecil.endsWith(".jpeg")?"image/jpeg":pathKecil.endsWith(".json")?"application/json":pathKecil.endsWith(".woff2")?"font/woff2":"application/octet-stream";
+        String charset=mime.startsWith("text/")||mime.equals("application/json")?"; charset=UTF-8":"";
+        exchange.getResponseHeaders().set("Content-Type",mime+charset);
+        if(pathKecil.endsWith(".js")||pathKecil.endsWith(".css"))
+            exchange.getResponseHeaders().set("Cache-Control","no-store");
+        else if(mime.startsWith("image/"))
+            exchange.getResponseHeaders().set("Cache-Control","public, max-age=86400");
         try(InputStream berkas=getClass().getClassLoader().getResourceAsStream(sumber)){
             if(berkas==null){balasString(exchange,404,"Tidak ditemukan","text/plain");return;}
             byte[] data=berkas.readAllBytes();exchange.sendResponseHeaders(200,data.length);
@@ -471,6 +602,11 @@ public class PelayanServer implements HttpHandler {
             throw new IllegalArgumentException("Peran staf harus ADMIN, PETUGAS_DONOR, atau PETUGAS_RS");
         return peran;
     }
+    private String peranStafBaru(String peran){
+        if(!Set.of("PETUGAS_DONOR","PETUGAS_RS").contains(peran))
+            throw new IllegalArgumentException("Peran akun baru harus PETUGAS_DONOR atau PETUGAS_RS");
+        return peran;
+    }
     private boolean memintaResetKataSandi(Map<String,Object> body){
         return body.containsKey("password")||body.containsKey("kataSandi");
     }
@@ -483,8 +619,12 @@ public class PelayanServer implements HttpHandler {
         if(body.containsKey("idRumahSakit"))idRumahSakit=teks(body,"idRumahSakit");
         else if(lama instanceof PetugasRS rs)idRumahSakit=rs.getIdRumahSakit();
         else throw new IllegalArgumentException("idRumahSakit wajib diisi untuk PETUGAS_RS");
-        if(rumahSakitRepository.findById(idRumahSakit).isEmpty())
-            throw new ApiException(400,"Rumah sakit PETUGAS_RS tidak ditemukan");
+        RumahSakit rumah=rumahSakitRepository.findById(idRumahSakit)
+            .orElseThrow(()->new ApiException(400,"Rumah sakit PETUGAS_RS tidak ditemukan"));
+        boolean memakaiRumahSakitSama=lama instanceof PetugasRS petugasRs&&
+            petugasRs.getIdRumahSakit().equals(idRumahSakit);
+        if(!rumah.isAktif()&&!memakaiRumahSakitSama)
+            throw new ApiException(400,"Pilih rumah sakit yang masih aktif");
         return idRumahSakit;
     }
     private LocalDate tanggalLahirStaf(Map<String,Object> body,Orang lama){
@@ -495,6 +635,8 @@ public class PelayanServer implements HttpHandler {
         LocalDate tanggalLahir=LocalDate.parse(teks(body,"tanggalLahir"));
         if(tanggalLahir.isAfter(LocalDate.now()))
             throw new IllegalArgumentException("Tanggal lahir tidak boleh di masa depan");
+        if(tanggalLahir.isAfter(LocalDate.now().minusYears(17)))
+            throw new IllegalArgumentException("Staf harus berusia sekurang-kurangnya 17 tahun");
         return tanggalLahir;
     }
     private Orang buatObjekStaf(String id,String nama,String telepon,LocalDate tanggalLahir,
@@ -512,8 +654,60 @@ public class PelayanServer implements HttpHandler {
         while(stafRepository.findById(id).isPresent());
         return id;
     }
+    private String buatIdPendonorBaru(){
+        String id;
+        do{id=PembuatId.buat("DNR");}
+        while(pendonorRepository.findById(id).isPresent());
+        return id;
+    }
+    private boolean booleanWajib(Map<String,Object> body,String kunci){
+        Object nilai=body.get(kunci);
+        if(!(nilai instanceof Boolean hasil))
+            throw new IllegalArgumentException(kunci+" harus berupa nilai boolean");
+        return hasil;
+    }
+    private String normalisasiTeleponIndonesia(String input){
+        String nomor=normalisasiNomorTeleponIndonesia(input);
+        if(!nomor.matches("08[1-9][0-9]{7,10}"))
+            throw new IllegalArgumentException("Nomor HP harus memakai format Indonesia yang valid");
+        return nomor;
+    }
+    private String normalisasiNomorTeleponIndonesia(String input){
+        if(input==null||input.isBlank())throw new IllegalArgumentException("Nomor telepon wajib diisi");
+        String nomor=input.trim();
+        if(!nomor.matches("[+0-9\\s()\\-]+"))
+            throw new IllegalArgumentException("Nomor telepon hanya boleh berisi angka, spasi, tanda +, tanda kurung, atau strip");
+        nomor=nomor.replaceAll("[\\s()\\-]","");
+        if(nomor.startsWith("+62"))nomor="0"+nomor.substring(3);
+        else if(nomor.startsWith("62"))nomor="0"+nomor.substring(2);
+        if(!nomor.matches("0[0-9]{7,14}"))
+            throw new IllegalArgumentException("Nomor telepon Indonesia tidak valid");
+        return nomor;
+    }
     private static byte[] randomBytes(int n){byte[]b=new byte[n];new SecureRandom().nextBytes(b);return b;}
-    private Map<String,Object>ringkasPendonor(Pendonor p){Map<String,Object>m=new LinkedHashMap<>();m.put("id",p.getId());m.put("nama",p.getNama());m.put("telepon",p.getTelepon());m.put("tanggalLahir",p.getTanggalLahir().toString());m.put("golonganDarah",p.getGolonganDarah().name());m.put("beratKg",p.getBeratKg());m.put("tanggalDonorTerakhir",p.getTanggalDonorTerakhir()==null?null:p.getTanggalDonorTerakhir().toString());m.put("jumlahDonor",p.getJumlahDonor());m.put("interval56Terpenuhi",p.isIntervalTerpenuhi(LocalDate.now()));m.put("alamat",p.getAlamat());m.put("tanggalJadwal",p.getTanggalJadwal()==null?null:p.getTanggalJadwal().toString());m.put("statusJadwal",p.getStatusJadwal()==null?null:p.getStatusJadwal().name());m.put("catatanJadwal",p.getCatatanJadwal());m.put("idRumahSakit",p.getIdRumahSakit());return m;}
+    private Map<String,Object>ringkasRumahSakit(RumahSakit rumah){
+        Map<String,Object> ringkasan=new LinkedHashMap<>();
+        ringkasan.put("idRumahSakit",rumah.getIdRumahSakit());
+        ringkasan.put("nama",rumah.getNama());
+        ringkasan.put("alamat",rumah.getAlamat());
+        ringkasan.put("kota",rumah.getKota());
+        ringkasan.put("telepon",rumah.getTelepon());
+        ringkasan.put("namaPenanggungJawab",rumah.getNamaPenanggungJawab());
+        ringkasan.put("aktif",rumah.isAktif());
+        return ringkasan;
+    }
+    private Map<String,Object>ringkasPendonor(Pendonor p){
+        Map<String,Object>m=new LinkedHashMap<>();
+        m.put("id",p.getId());m.put("nama",p.getNama());m.put("telepon",p.getTelepon());
+        m.put("tanggalLahir",p.getTanggalLahir().toString());m.put("jenisKelamin",p.getJenisKelamin());
+        m.put("golonganDarah",p.getGolonganDarah()==null?null:p.getGolonganDarah().name());
+        m.put("beratKg",p.getBeratKg());m.put("tanggalDonorTerakhir",p.getTanggalDonorTerakhir()==null?null:p.getTanggalDonorTerakhir().toString());
+        m.put("jumlahDonor",p.getJumlahDonor());m.put("interval56Terpenuhi",p.isIntervalTerpenuhi(LocalDate.now()));
+        m.put("alamat",p.getAlamat());m.put("tanggalJadwal",p.getTanggalJadwal()==null?null:p.getTanggalJadwal().toString());
+        m.put("statusJadwal",p.getStatusJadwal()==null?null:p.getStatusJadwal().name());
+        m.put("catatanJadwal",p.getCatatanJadwal());m.put("idRumahSakit",p.getIdRumahSakit());
+        return m;
+    }
     private Map<String,Object>ringkasStaf(Orang orang){
         Map<String,Object> ringkasan=new LinkedHashMap<>();
         ringkasan.put("idStaf",orang.getId());
@@ -522,15 +716,8 @@ public class PelayanServer implements HttpHandler {
         ringkasan.put("tanggalLahir",orang.getTanggalLahir().toString());
         ringkasan.put("peran",orang.getPeran());
         ringkasan.put("idRumahSakit",orang instanceof PetugasRS rs?rs.getIdRumahSakit():null);
+        ringkasan.put("wajibGantiKataSandi",orang.isWajibGantiKataSandi());
         return ringkasan;
-    }
-    private boolean pelanggaranKunciAsing(Throwable gagal){
-        for(Throwable sebab=gagal;sebab!=null;sebab=sebab.getCause()){
-            if(sebab instanceof java.sql.SQLException sql&&sql.getErrorCode()==19&&
-                sql.getMessage()!=null&&sql.getMessage().toLowerCase(Locale.ROOT).contains("foreign key"))
-                return true;
-        }
-        return false;
     }
     private Map<String,Object>ringkasProduk(ProdukDarah p){Map<String,Object>m=new LinkedHashMap<>();m.put("idKantong",p.getIdKantong());m.put("golonganDarah",p.getGolonganDarah().name());m.put("jenisProduk",p.getJenisProduk().name());m.put("tanggalPengambilan",p.getTanggalPengambilan().toString());m.put("tanggalKedaluwarsa",p.getTanggalKedaluwarsa().toString());m.put("volumeMl",p.getVolumeMl());m.put("status",p.getStatus().name());m.put("sisaHari",p.getSisaHari(LocalDate.now()));return m;}
     private Map<String,Object>ringkasHasilDistribusi(HasilDistribusi hasil){PermintaanDarah r=hasil.permintaan();Map<String,Object>m=new LinkedHashMap<>();m.put("idPermintaan",r.getIdPermintaan());m.put("jumlahDialokasikan",hasil.jumlahDialokasikan());m.put("jumlahTerpenuhi",r.getJumlahTerpenuhi());m.put("jumlah",r.getJumlah());m.put("status",r.getStatus().name());m.put("idKantong",hasil.idKantong());return m;}

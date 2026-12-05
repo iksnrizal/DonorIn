@@ -18,8 +18,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UjiJadwalDonor extends PembantuUjiDonorIn {
     @Test
+    void bookingHanyaDiizinkanSampaiEnamPuluhHariKeDepan() throws Exception {
+        String token = masukPendonor();
+
+        var terlaluJauh = panggil("POST", "/api/donors/DNR-0001/schedule", token,
+                "{\"tanggalJadwal\":\"" + LocalDate.now().plusDays(61) + "\"}");
+        assertEquals(400, terlaluJauh.statusCode());
+        assertTrue(terlaluJauh.body().contains("maksimal 60 hari"));
+
+        var tanggalLampau = panggil("POST", "/api/donors/DNR-0001/schedule", token,
+                "{\"tanggalJadwal\":\"" + LocalDate.now().minusDays(1) + "\"}");
+        assertEquals(400, tanggalLampau.statusCode());
+        assertTrue(tanggalLampau.body().contains("masa lalu"));
+
+        var batasMaksimum = panggil("POST", "/api/donors/DNR-0001/schedule", token,
+                "{\"tanggalJadwal\":\"" + LocalDate.now().plusDays(60) + "\"}");
+        assertEquals(200, batasMaksimum.statusCode(), batasMaksimum.body());
+    }
+
+    @Test
     void pengajuanGandaDitolakSampaiJadwalAktifDibatalkan() throws Exception {
-        String token = masuk("DNR-0001", "pendonor123");
+        String token = masukPendonor();
         String jadwalPertama = LocalDate.now().plusDays(10).toString();
         assertEquals(200, panggil("POST", "/api/donors/DNR-0001/schedule", token,
                 "{\"tanggalJadwal\":\"" + jadwalPertama + "\"}").statusCode());
@@ -40,7 +59,7 @@ class UjiJadwalDonor extends PembantuUjiDonorIn {
             pernyataan.setString(2, "DNR-0001");
             pernyataan.executeUpdate();
         }
-        String token = masuk("DNR-0001", "pendonor123");
+        String token = masukPendonor();
 
         var terlaluCepat = panggil("POST", "/api/donors/DNR-0001/schedule", token,
                 "{\"tanggalJadwal\":\"" + hariIni.plusDays(25) + "\"}");
@@ -54,15 +73,15 @@ class UjiJadwalDonor extends PembantuUjiDonorIn {
 
     @Test
     void petugasDanAdminDapatMengelolaJadwalDanPeranLainDitolak() throws Exception {
-        String admin = masuk("STF-0001", "admin123");
+        String admin = masukAdmin();
         assertEquals(200, panggil("POST", "/api/donors/DNR-0001/schedule", admin,
                 "{\"tanggalJadwal\":\"" + LocalDate.now().plusDays(8) + "\"}").statusCode());
         assertEquals(200, panggil("POST", "/api/donors/DNR-0002/schedule", admin,
                 "{\"tanggalJadwal\":\"" + LocalDate.now().plusDays(4) + "\"}").statusCode());
 
-        String petugas = masuk("STF-0002", "petugas123");
-        String pendonor = masuk("DNR-0001", "pendonor123");
-        String petugasRs = masuk("STF-0003", "rs123");
+        String petugas = masukPetugasDonor();
+        String pendonor = masukPendonor();
+        String petugasRs = masukPetugasRs();
         var daftar = panggil("GET", "/api/schedules", petugas, "");
         assertEquals(200, daftar.statusCode());
         List<?> jadwal = (List<?>) bacaJson(daftar).get("jadwal");
@@ -95,15 +114,15 @@ class UjiJadwalDonor extends PembantuUjiDonorIn {
 
     @Test
     void pendonorHanyaDapatMembatalkanJadwalMiliknya() throws Exception {
-        String admin = masuk("STF-0001", "admin123");
+        String admin = masukAdmin();
         assertEquals(200, panggil("POST", "/api/donors/DNR-0002/schedule", admin,
                 "{\"tanggalJadwal\":\"" + LocalDate.now().plusDays(8) + "\"}").statusCode());
 
-        String pendonorLain = masuk("DNR-0001", "pendonor123");
+        String pendonorLain = masukPendonor();
         assertEquals(403, panggil("POST", "/api/donors/DNR-0002/schedule/cancel",
                 pendonorLain, "{}").statusCode());
 
-        String pemilik = masuk("DNR-0002", "pendonor123");
+        String pemilik = masukPendonor("DNR-0002");
         var dibatalkan = panggil("POST", "/api/donors/DNR-0002/schedule/cancel", pemilik, "{}");
         assertEquals(200, dibatalkan.statusCode(), dibatalkan.body());
         assertNull(bacaJson(dibatalkan).get("tanggalJadwal"));
@@ -126,7 +145,7 @@ class UjiJadwalDonor extends PembantuUjiDonorIn {
                 """);
                 perintah.execute("INSERT INTO pendonor(id_pendonor,nama,telepon,tanggal_lahir," +
                     "golongan_darah,berat_kg,jumlah_donor,alamat,tanggal_jadwal) " +
-                    "VALUES('DNR-LAMA','Pendonor Lama','0812','1990-01-01','O_POSITIF'," +
+                    "VALUES('DNR-LAMA','Pendonor Lama','" + util.DataUji.nomorPonsel() + "','1990-01-01','O_POSITIF'," +
                     "60,0,'Bandung','" + LocalDate.now().plusDays(5) + "')");
             }
 

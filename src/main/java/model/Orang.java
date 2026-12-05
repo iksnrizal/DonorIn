@@ -11,6 +11,7 @@ public abstract class Orang {
     private String telepon;
     private LocalDate tanggalLahir;
     private String hashKataSandi;
+    private boolean wajibGantiKataSandi;
 
     protected Orang(String id, String nama, String telepon, LocalDate tanggalLahir) {
         setNama(nama);
@@ -34,6 +35,10 @@ public abstract class Orang {
     public LocalDate getTanggalLahir() { return tanggalLahir; }
     public String getHashKataSandi() { return hashKataSandi; }
     public void setHashKataSandi(String hashKataSandi) { this.hashKataSandi = hashKataSandi; }
+    public boolean isWajibGantiKataSandi() { return wajibGantiKataSandi; }
+    public void setWajibGantiKataSandi(boolean wajibGantiKataSandi) {
+        this.wajibGantiKataSandi = wajibGantiKataSandi;
+    }
     public int getUsia(LocalDate hariIni) {
         if (hariIni == null || tanggalLahir == null) throw new IllegalArgumentException("Tanggal lahir wajib diisi");
         return Period.between(tanggalLahir,hariIni).getYears();

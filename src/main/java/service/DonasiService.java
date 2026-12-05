@@ -12,14 +12,15 @@ import java.time.LocalDate;
 public class DonasiService {
     private final PengelolaDatabase database;
     private final PendonorRepository pendonorRepository;
-    private final ProdukDarahRepository produkRepository;
     private final SesiDonasiRepository sesiRepository;
     private final SkriningService skriningService;
     public DonasiService(PengelolaDatabase database,PendonorRepository pendonorRepository,ProdukDarahRepository produkRepository,SesiDonasiRepository sesiRepository,SkriningService skriningService){
-        this.database=database;this.pendonorRepository=pendonorRepository;this.produkRepository=produkRepository;this.sesiRepository=sesiRepository;this.skriningService=skriningService;
+        this.database=database;this.pendonorRepository=pendonorRepository;this.sesiRepository=sesiRepository;this.skriningService=skriningService;
     }
     public synchronized SesiDonasi catatDonasi(String idPendonor,SkriningKesehatan skrining,PetugasDonor petugas) throws PendonorTidakLayakException,DataTidakValidException{
         Pendonor pendonor=pendonorRepository.findById(idPendonor).orElseThrow(()->new DataTidakValidException("idPendonor"));
+        if(pendonor.getGolonganDarah()==null)
+            throw new DataTidakValidException("Pendonor harus melengkapi data medis sebelum donasi");
         LocalDate hariIni=LocalDate.now();
         skriningService.evaluasi(pendonor,skrining,hariIni);
         Connection c=null;

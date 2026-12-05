@@ -13,12 +13,13 @@ public class StafRepository implements Repository<Orang> {
     private final PengelolaDatabase database;
     public StafRepository(PengelolaDatabase database){this.database=database;}
     public Orang save(Orang orang){
-        String sql="INSERT INTO staf(id_staf,nama,telepon,tanggal_lahir,peran,hash_kata_sandi,id_rumah_sakit) VALUES(?,?,?,?,?,?,?) "+
-            "ON CONFLICT(id_staf) DO UPDATE SET nama=excluded.nama,telepon=excluded.telepon,tanggal_lahir=excluded.tanggal_lahir,peran=excluded.peran,hash_kata_sandi=excluded.hash_kata_sandi,id_rumah_sakit=excluded.id_rumah_sakit";
+        String sql="INSERT INTO staf(id_staf,nama,telepon,tanggal_lahir,peran,hash_kata_sandi,id_rumah_sakit,wajib_ganti_kata_sandi) VALUES(?,?,?,?,?,?,?,?) "+
+            "ON CONFLICT(id_staf) DO UPDATE SET nama=excluded.nama,telepon=excluded.telepon,tanggal_lahir=excluded.tanggal_lahir,peran=excluded.peran,hash_kata_sandi=excluded.hash_kata_sandi,id_rumah_sakit=excluded.id_rumah_sakit,wajib_ganti_kata_sandi=excluded.wajib_ganti_kata_sandi";
         try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement(sql)){
             ps.setString(1,orang.getId());ps.setString(2,orang.getNama());ps.setString(3,orang.getTelepon());
             ps.setString(4,orang.getTanggalLahir().toString());ps.setString(5,orang.getPeran());ps.setString(6,orang.getHashKataSandi());
-            ps.setString(7,orang instanceof PetugasRS rs?rs.getIdRumahSakit():null);ps.executeUpdate();return orang;
+            ps.setString(7,orang instanceof PetugasRS rs?rs.getIdRumahSakit():null);
+            ps.setInt(8,orang.isWajibGantiKataSandi()?1:0);ps.executeUpdate();return orang;
         }catch(SQLException e){throw new IllegalStateException("Gagal menyimpan staf",e);}
     }
     public Optional<Orang> findById(String id){
@@ -42,6 +43,8 @@ public class StafRepository implements Repository<Orang> {
             case "PETUGAS_DONOR"->new PetugasDonor(id,nama,telepon,lahir);
             default->new PetugasRS(id,nama,telepon,lahir,rs.getString("id_rumah_sakit"));
         };
-        orang.setHashKataSandi(rs.getString("hash_kata_sandi"));return orang;
+        orang.setHashKataSandi(rs.getString("hash_kata_sandi"));
+        orang.setWajibGantiKataSandi(rs.getInt("wajib_ganti_kata_sandi")!=0);
+        return orang;
     }
 }

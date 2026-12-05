@@ -26,28 +26,44 @@ public final class PengelolaDatabase {
 
     public void buatSkema() {
         try (Connection koneksi = getConnection(); Statement statement = koneksi.createStatement()) {
-            statement.executeUpdate("PRAGMA foreign_keys = ON");
+            statement.executeUpdate("PRAGMA foreign_keys = OFF");
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS pendonor (
                   id_pendonor TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
-                  tanggal_lahir TEXT NOT NULL, golongan_darah TEXT NOT NULL, berat_kg REAL NOT NULL,
+                  tanggal_lahir TEXT NOT NULL, golongan_darah TEXT, berat_kg REAL,
                   tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
                   alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
-                  catatan_jadwal TEXT, hash_kata_sandi TEXT
+                  catatan_jadwal TEXT, hash_kata_sandi TEXT, jenis_kelamin TEXT,
+                  id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)
                 )
             """);
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS staf (
                   id_staf TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
                   tanggal_lahir TEXT NOT NULL, peran TEXT NOT NULL, hash_kata_sandi TEXT,
-                  id_rumah_sakit TEXT
+                  id_rumah_sakit TEXT, wajib_ganti_kata_sandi INTEGER NOT NULL DEFAULT 0
                 )
             """);
             statement.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS rumah_sakit (
-                  id_rumah_sakit TEXT PRIMARY KEY, nama TEXT NOT NULL, alamat TEXT NOT NULL, telepon TEXT NOT NULL
+                  id_rumah_sakit TEXT PRIMARY KEY, nama TEXT NOT NULL, alamat TEXT NOT NULL,
+                  telepon TEXT NOT NULL, kota TEXT NOT NULL DEFAULT '',
+                  nama_penanggung_jawab TEXT NOT NULL DEFAULT '',
+                  aktif INTEGER NOT NULL DEFAULT 1
                 )
             """);
+            if(!kolomAda(statement,"rumah_sakit","kota")){
+                statement.executeUpdate("ALTER TABLE rumah_sakit ADD COLUMN kota TEXT NOT NULL DEFAULT ''");
+            }
+            if(!kolomAda(statement,"rumah_sakit","nama_penanggung_jawab")){
+                statement.executeUpdate("ALTER TABLE rumah_sakit ADD COLUMN nama_penanggung_jawab TEXT NOT NULL DEFAULT ''");
+            }
+            if(!kolomAda(statement,"rumah_sakit","aktif")){
+                statement.executeUpdate("ALTER TABLE rumah_sakit ADD COLUMN aktif INTEGER NOT NULL DEFAULT 1");
+            }
+            if(!kolomAda(statement,"staf","wajib_ganti_kata_sandi")){
+                statement.executeUpdate("ALTER TABLE staf ADD COLUMN wajib_ganti_kata_sandi INTEGER NOT NULL DEFAULT 0");
+            }
             if(!kolomAda(statement,"pendonor","id_rumah_sakit")){
                 statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit)");
             }
@@ -57,6 +73,10 @@ public final class PengelolaDatabase {
             if(!kolomAda(statement,"pendonor","catatan_jadwal")){
                 statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN catatan_jadwal TEXT");
             }
+            if(!kolomAda(statement,"pendonor","jenis_kelamin")){
+                statement.executeUpdate("ALTER TABLE pendonor ADD COLUMN jenis_kelamin TEXT");
+            }
+            migrasikanProfilMedisOpsional(statement);
             statement.executeUpdate("""
                 UPDATE pendonor SET status_jadwal='DIAJUKAN'
                 WHERE tanggal_jadwal IS NOT NULL AND status_jadwal IS NULL
@@ -108,8 +128,51 @@ public final class PengelolaDatabase {
                   FOREIGN KEY(diproses_oleh) REFERENCES staf(id_staf)
                 )
             """);
+            statement.executeUpdate("PRAGMA foreign_keys = ON");
         } catch (SQLException e) {
             throw new IllegalStateException("Gagal membuat skema SQLite: " + e.getMessage(), e);
+        }
+    }
+
+    private void migrasikanProfilMedisOpsional(Statement statement) throws SQLException {
+        if(!kolomWajib(statement,"pendonor","golongan_darah")&&
+            !kolomWajib(statement,"pendonor","berat_kg"))return;
+
+        statement.execute("BEGIN");
+        try {
+        statement.executeUpdate("""
+            CREATE TABLE pendonor_baru (
+              id_pendonor TEXT PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT NOT NULL,
+              tanggal_lahir TEXT NOT NULL, golongan_darah TEXT, berat_kg REAL,
+              tanggal_donor_terakhir TEXT, jumlah_donor INTEGER NOT NULL DEFAULT 0,
+              alamat TEXT NOT NULL, tanggal_jadwal TEXT, status_jadwal TEXT,
+              catatan_jadwal TEXT, hash_kata_sandi TEXT,
+              id_rumah_sakit TEXT REFERENCES rumah_sakit(id_rumah_sakit),
+              jenis_kelamin TEXT
+            )
+        """);
+        statement.executeUpdate("""
+            INSERT INTO pendonor_baru(id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,
+              berat_kg,tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,status_jadwal,
+              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin)
+            SELECT id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,berat_kg,
+              tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,status_jadwal,
+              catatan_jadwal,hash_kata_sandi,id_rumah_sakit,jenis_kelamin
+            FROM pendonor
+        """);
+        statement.executeUpdate("DROP TABLE pendonor");
+        statement.executeUpdate("ALTER TABLE pendonor_baru RENAME TO pendonor");
+        statement.execute("COMMIT");
+        } catch (SQLException e) {
+            statement.execute("ROLLBACK");
+            throw e;
+        }
+    }
+
+    private boolean kolomWajib(Statement statement,String tabel,String kolom)throws SQLException{
+        try(var hasil=statement.executeQuery("PRAGMA table_info("+tabel+")")){
+            while(hasil.next())if(kolom.equals(hasil.getString("name")))return hasil.getInt("notnull")!=0;
+            return false;
         }
     }
 

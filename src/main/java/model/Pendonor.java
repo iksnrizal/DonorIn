@@ -7,7 +7,8 @@ import java.util.List;
 /** Pengguna dengan profil pendonor. */
 public class Pendonor extends Orang {
     private GolonganDarah golonganDarah;
-    private double beratKg;
+    private Double beratKg;
+    private String jenisKelamin;
     private LocalDate tanggalDonorTerakhir;
     private int jumlahDonor;
     private String alamat;
@@ -18,10 +19,16 @@ public class Pendonor extends Orang {
 
     public Pendonor(String id, String nama, String telepon, LocalDate tanggalLahir,
                     GolonganDarah golonganDarah, double beratKg, String alamat) {
-        super(id, nama, telepon, tanggalLahir);
+        this(id, nama, telepon, tanggalLahir, null, alamat);
         setGolonganDarah(golonganDarah);
         setBeratKg(beratKg);
+    }
+
+    public Pendonor(String id, String nama, String telepon, LocalDate tanggalLahir,
+                    String jenisKelamin, String alamat) {
+        super(id, nama, telepon, tanggalLahir);
         setAlamat(alamat);
+        setJenisKelamin(jenisKelamin);
         this.jumlahDonor = 0;
     }
     public GolonganDarah getGolonganDarah() { return golonganDarah; }
@@ -29,10 +36,18 @@ public class Pendonor extends Orang {
         if (golonganDarah == null) throw new IllegalArgumentException("Golongan darah wajib diisi");
         this.golonganDarah = golonganDarah;
     }
-    public double getBeratKg() { return beratKg; }
-    public void setBeratKg(double beratKg) {
-        if (beratKg <= 0 || beratKg > 300) throw new IllegalArgumentException("Berat badan tidak wajar");
+    public Double getBeratKg() { return beratKg; }
+    public void setBeratKg(Double beratKg) {
+        if (beratKg != null && (beratKg <= 0 || beratKg > 300))
+            throw new IllegalArgumentException("Berat badan tidak wajar");
         this.beratKg = beratKg;
+    }
+    public String getJenisKelamin() { return jenisKelamin; }
+    public void setJenisKelamin(String jenisKelamin) {
+        if (jenisKelamin != null &&
+            !List.of("LAKI_LAKI", "PEREMPUAN", "LAINNYA").contains(jenisKelamin))
+            throw new IllegalArgumentException("Jenis kelamin tidak valid");
+        this.jenisKelamin = jenisKelamin;
     }
     public LocalDate getTanggalDonorTerakhir() { return tanggalDonorTerakhir; }
     public void setTanggalDonorTerakhir(LocalDate tanggalDonorTerakhir) { this.tanggalDonorTerakhir = tanggalDonorTerakhir; }

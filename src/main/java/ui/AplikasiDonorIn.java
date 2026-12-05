@@ -23,18 +23,35 @@ public final class AplikasiDonorIn extends Application {
     @Override
     public void start(Stage panggung) throws Exception {
         int portDiminta = 8080;
+        String fileDatabase = null;
+        boolean modeDemo = false;
         var parameter = getParameters().getRaw();
         for (int i = 0; i < parameter.size(); i++) {
-            if (parameter.get(i).equals("--port") && i + 1 < parameter.size()) {
+            if (parameter.get(i).equals("--port")) {
+                if (i + 1 >= parameter.size()) {
+                    throw new IllegalArgumentException("--port memerlukan nomor port");
+                }
                 portDiminta = Integer.parseInt(parameter.get(++i));
+            } else if (parameter.get(i).equals("--db")) {
+                if (i + 1 >= parameter.size() || parameter.get(i + 1).isBlank()) {
+                    throw new IllegalArgumentException("--db memerlukan lokasi file database");
+                }
+                fileDatabase = parameter.get(++i);
+            } else if (parameter.get(i).equals("--demo")) {
+                modeDemo = true;
             }
         }
 
-        PengelolaDatabase database = new PengelolaDatabase("donorin.db");
+        if (fileDatabase == null) {
+            fileDatabase = modeDemo ? "donorin-demo.db" : "donorin-user.db";
+        }
+        PengelolaDatabase database = new PengelolaDatabase(fileDatabase);
         database.buatSkema();
-        SeedData.buatJikaKosong(database);
+        if (modeDemo) {
+            SeedData.buatJikaKosong(database);
+        }
 
-        PelayanServer pengelolaPermintaan = new PelayanServer(database);
+        PelayanServer pengelolaPermintaan = new PelayanServer(database, modeDemo);
         try {
             pelayan = HttpServer.create(new InetSocketAddress("0.0.0.0", portDiminta), 0);
         } catch (BindException e) {
@@ -52,7 +69,7 @@ public final class AplikasiDonorIn extends Application {
         pelayan.setExecutor(pelaksana);
         pelayan.start();
 
-        String alamatLokal = "http://localhost:" + port;
+        String alamatLokal = alamatLokal(port);
         String alamatIp = InetAddress.getLocalHost().getHostAddress();
 
         WebView tampilan = new WebView();
@@ -60,7 +77,7 @@ public final class AplikasiDonorIn extends Application {
         tampilan.getEngine().load(alamatLokal);
 
         panggung.setTitle("DonorIn");
-        panggung.setMinWidth(720);
+        panggung.setMinWidth(480);
         panggung.setMinHeight(560);
         panggung.setScene(new Scene(tampilan, 1200, 800));
         panggung.show();
@@ -82,5 +99,9 @@ public final class AplikasiDonorIn extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    static String alamatLokal(int port) {
+        return "http://127.0.0.1:" + port;
     }
 }

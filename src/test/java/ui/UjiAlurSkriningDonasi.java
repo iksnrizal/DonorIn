@@ -2,7 +2,7 @@ package ui;
 
 import org.junit.jupiter.api.Test;
 import util.PembuatId;
-import util.SeedData;
+import util.SeedDataUji;
 
 import java.net.http.HttpResponse;
 import java.sql.Connection;
@@ -18,9 +18,9 @@ class UjiAlurSkriningDonasi extends PembantuUjiDonorIn {
     void petugasMenyaringPendonorMencatatDonasiDanMembacaRiwayat() throws Exception {
         PembuatId.sinkronkan("SES", 0);
         PembuatId.sinkronkan("BAG", 0);
-        SeedData.buatJikaKosong(database);
+        SeedDataUji.buatJikaKosong(database);
 
-        String petugas = masuk("STF-0002", "petugas123");
+        String petugas = masukPetugasDonor();
         String dataSkrining = """
                 {"pendonorId":"DNR-0001","beratKg":60,"hemoglobin":13.5,
                  "sistolik":120,"diastolik":80,"punyaPenyakitMenular":false,
@@ -69,7 +69,7 @@ class UjiAlurSkriningDonasi extends PembantuUjiDonorIn {
 
     @Test
     void pencatatanDonasiDapatMenolakUlangSkriningYangSudahTidakLayak() throws Exception {
-        String petugas = masuk("STF-0002", "petugas123");
+        String petugas = masukPetugasDonor();
         String dataSkrining = """
                 {"pendonorId":"DNR-0001","beratKg":60,"hemoglobin":13.5,
                  "sistolik":120,"diastolik":80,"punyaPenyakitMenular":false,

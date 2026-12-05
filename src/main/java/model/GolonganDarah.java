@@ -1,8 +1,5 @@
 package model;
 
-import java.util.HashSet;
-import java.util.Set;
-
 /** Golongan darah dan kompatibilitas transfusi. */
 public enum GolonganDarah {
     A_POSITIF("A+"), A_NEGATIF("A-"), B_POSITIF("B+"), B_NEGATIF("B-"),

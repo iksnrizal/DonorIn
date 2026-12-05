@@ -2,5 +2,11 @@ target/
 donorin.db
 donorin.db-shm
 donorin.db-wal
+donorin-user.db
+donorin-user.db-shm
+donorin-user.db-wal
+donorin-demo.db
+donorin-demo.db-shm
+donorin-demo.db-wal
 *.log
 .DS_Store

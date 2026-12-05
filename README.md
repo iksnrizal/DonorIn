@@ -19,14 +19,16 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 
 | Area | Kemampuan |
 |---|---|
-| Pendonor | Pendaftaran usia 17-60 tahun, pencarian dan pengelolaan profil, jadwal donor, serta riwayat donasi |
+| Pendonor | Pendaftaran mandiri usia 17-60 tahun tanpa data medis di tahap awal, jadwal donor, serta riwayat donasi |
 | Skrining dan donasi | Pemilihan pendonor dari daftar, pemeriksaan kelayakan kesehatan, serta pencatatan sesi dan produk darah |
 | Stok | Rekap PRC/FFP per golongan darah, pencarian, filter, peringatan kedaluwarsa, dan ekspor CSV |
 | Permintaan rumah sakit | Pengajuan permintaan, prioritas, dan pemantauan antrean |
 | Distribusi | Pemrosesan antrean atau permintaan tertentu, penolakan beralasan, dan ringkasan alokasi stok |
-| Rumah sakit dan staf | Pengelolaan data rumah sakit serta pembuatan akun staf dengan peran dan rumah sakit yang tervalidasi |
+| Rumah sakit dan staf | Admin mengelola rumah sakit aktif/nonaktif dan membuat akun Petugas Donor atau Petugas RS |
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
-| Tampilan | Tema siang/malam, navigasi sticky berlatar solid, layout responsif, dan label golongan darah ringkas seperti `AB+` |
+| Keamanan akun | Admin pertama dibuat saat setup; staf wajib mengganti kata sandi sementara pada login pertama |
+| Tampilan | Tema siang/malam, gaya merah-putih, tipografi sistem modern, navigasi sticky berlatar solid, dan layout responsif |
+| Penggunaan awal | Database normal dimulai tanpa akun/data contoh; administrator pertama dibuat oleh pengguna |
 
 ## Rilis v0.1
 
@@ -101,6 +103,15 @@ Build pada komputer tujuan memilih pustaka JavaFX sesuai OS. Database `donorin.d
 java -jar .\target\donorin.jar
 ```
 
+Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`. Jika database belum memiliki ADMIN, setup awal akan meminta nama, nomor HP Indonesia, tanggal lahir, kata sandi, dan konfirmasi kata sandi. Server menetapkan peran ADMIN dan menampilkan ID akun setelah setup. Setup hanya dapat dilakukan dari komputer yang menjalankan aplikasi.
+
+Mode demo hanya aktif jika diminta secara eksplisit:
+
+```powershell
+java -jar .\target\donorin.jar --demo
+```
+
+Mode ini memakai database terpisah `donorin-demo.db` dan tidak membuat akun atau kata sandi bawaan. ADMIN pertama tetap harus dibuat melalui setup lokal. Untuk memilih lokasi database sendiri, gunakan `--db <file>`; contoh `java -jar .\target\donorin.jar --db .\data\donorin.db`. Database lama tidak dihapus atau diubah otomatis.
 ### Linux/macOS
 
 ```bash
@@ -116,36 +127,31 @@ Untuk menjalankan langsung dari sumber saat pengembangan:
 
 Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
 
-### Akun demo
+### Setup admin pertama
 
-| Peran | ID | Kata sandi |
-|---|---|---|
-| Admin | `STF-0001` | `admin123` |
-| Petugas Donor | `STF-0002` | `petugas123` |
-| Pendonor | `DNR-0001` | `pendonor123` |
-| Petugas RS | `STF-0003` | `rs123` |
+Jika belum ada ADMIN, buka aplikasi pada komputer host untuk membuat akun pertama. Isian wajib mencakup tanggal lahir dengan usia minimal 17 tahun, nomor HP Indonesia, dan kata sandi yang dikonfirmasi. Server menetapkan ID dan peran ADMIN; gunakan ID yang ditampilkan setelah setup. Kata sandi disimpan sebagai hash dengan salt. Endpoint setup menolak pembuatan ulang setelah ADMIN tersedia.
 
-Akun ini untuk pengujian lokal dengan data demo. Jangan gunakan kredensial demo untuk operasional nyata.
+Setelah masuk, Admin menambahkan rumah sakit sebelum membuat akun Petugas RS. Petugas Donor dan Petugas RS menerima ID dari layar Akun Staf; kata sandi sementara diatur Admin dan wajib diganti pada login pertama secara bawaan. Pendonor baru mendaftar sendiri melalui tautan pada halaman masuk; golongan darah dan data medis dilengkapi petugas sebelum skrining.
 
 ## Penyempurnaan terbaru
 
 - Performa WebView ditingkatkan dengan tabel stok berpaginasi (50 baris per halaman), indikator muat statis, pemuatan permintaan paralel, serta pembaruan status kedaluwarsa secara massal.
 - Daftar permintaan kini memakai satu kueri gabungan untuk data rumah sakit, menghindari kueri tambahan untuk setiap baris.
-- Data stok demo dimulai dengan kantong PRC pertama tiap golongan berumur 28 hari, sehingga mendekati kedaluwarsa tetapi masih valid.
+- Mode demo tidak menyisipkan akun pengguna atau kredensial bawaan.
 - Sesi yang kedaluwarsa mengarahkan pengguna kembali ke halaman masuk dan menampilkan pesan “Sesi berakhir, silakan masuk kembali”.
 - Label jenis produk, status, dan prioritas diterjemahkan hanya pada tampilan; nilai enum yang dikirim ke API tetap memakai format internal.
-- Tabel stok memfilter kantong tersedia secara bawaan dan merangkum jumlah menurut status. Riwayat ditampilkan sesuai peran, dan halaman masuk menyediakan pengisian otomatis akun demo lokal.
-- Pendonor dapat mengajukan, melihat status, dan membatalkan jadwal; petugas donor dapat mengonfirmasi atau menolak jadwal.
+- Tabel stok memfilter kantong tersedia secara bawaan dan merangkum jumlah menurut status. Riwayat ditampilkan sesuai peran.
+- Pendonor dapat mengajukan, melihat status, dan membatalkan jadwal. Booking dibatasi dari hari ini sampai 90 hari ke depan di UI maupun API; petugas donor dapat mengonfirmasi atau menolak jadwal.
 - Pendaftaran pendonor memvalidasi usia 17-60 tahun; formulir skrining mendukung pencarian pendonor dan menampilkan informasi profil yang relevan.
 - Admin dapat mengelola rumah sakit dan akun staf serta memproses atau menolak permintaan distribusi dengan ringkasan hasil dan informasi stok.
 - Navigasi utama tetap berlatar solid saat halaman digulir, sehingga konten di belakangnya tidak mengganggu keterbacaan.
 - Golongan darah ditampilkan dengan simbol, misalnya `AB+` dan `O-`. Nilai enum dan data yang dikirim ke API tetap memakai format internal yang sama.
 - Aset antarmuka dikirim dengan kebijakan `no-store` agar perubahan CSS dan JavaScript tidak tertahan oleh cache setelah aplikasi dimulai ulang.
-- Validasi terakhir: `.\mvnw.cmd test` berhasil dan seluruh 49 tes lulus.
+- Validasi terakhir: `.\mvnw.cmd test` berhasil dan seluruh 65 tes lulus.
 
 ## Data dan privasi
 
-Database SQLite `donorin.db` dibuat di folder kerja saat aplikasi dijalankan. Database dan hasil build di `target/` dikecualikan dari Git agar data lokal dan artefak mesin tidak ikut diunggah. Jangan commit data pribadi atau kredensial.
+Database SQLite mode normal `donorin-user.db` dibuat di folder kerja saat aplikasi dijalankan. Mode demo memakai `donorin-demo.db`; database lama `donorin.db` tetap dipertahankan dan dapat dipilih dengan `--db donorin.db`. Database dan hasil build di `target/` dikecualikan dari Git agar data lokal dan artefak mesin tidak ikut diunggah. Jangan commit data pribadi atau kredensial.
 
 ## Membuka dari HP
 
@@ -165,10 +171,14 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | Metode | Endpoint | Kegunaan |
 |---|---|---|
 | `POST` | `/api/login` | Masuk |
+| `POST` | `/api/account/password` | Mengganti kata sandi akun aktif setelah memverifikasi kata sandi lama |
+| `GET` | `/api/setup/status` | Status mode demo, kebutuhan setup admin, dan izin setup lokal |
+| `POST` | `/api/setup` | Membuat ADMIN pertama satu kali dari komputer lokal |
 | `GET` | `/api/session` | Informasi sesi aktif |
 | `GET` | `/api/dashboard` | Rekap dasbor |
 | `GET` | `/api/lokasi-donor` | Daftar lokasi donor |
-| `GET`, `POST` | `/api/donors` | Daftar profil dan mendaftarkan pendonor (usia 17-60 tahun) |
+| `GET`, `POST` | `/api/donors` | Daftar profil dan pendaftaran pendonor oleh petugas (usia 17-60 tahun) |
+| `POST` | `/api/donors/register` | Pendaftaran mandiri pendonor tanpa data medis; peran ditetapkan server |
 | `GET`, `PUT`, `DELETE` | `/api/donors/{id}` | Melihat, mengubah, dan menghapus profil pendonor |
 | `POST` | `/api/donors/{id}/schedule` | Mengajukan jadwal donor |
 | `POST` | `/api/donors/{id}/schedule/cancel` | Membatalkan jadwal aktif milik pendonor |
@@ -180,12 +190,12 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | `GET` | `/api/stock` | Melihat stok |
 | `POST` | `/api/stock/discard-expired` | Membuang stok kedaluwarsa |
 | `GET` | `/api/stock/export` | Ekspor CSV |
-| `GET`, `POST` | `/api/hospitals` | Melihat daftar dan menambahkan rumah sakit (ADMIN) |
-| `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat, mengubah, dan menghapus rumah sakit (ADMIN) |
-| `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun staf (ADMIN); pembuatan memerlukan tanggal lahir dan kata sandi |
-| `PUT` | `/api/staff/{id}` | Memperbarui akun staf dan mereset kata sandi jika `password` dikirim (ADMIN) |
-| `GET`, `POST` | `/api/requests` | Melihat dan mengajukan permintaan |
-| `GET` | `/api/requests/queue` | Antrean permintaan |
+| `GET`, `POST` | `/api/hospitals` | Melihat daftar dan menambahkan rumah sakit lengkap (ADMIN) |
+| `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat/mengubah data, atau menonaktifkan rumah sakit secara lunak (ADMIN) |
+| `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun Petugas Donor/Petugas RS (ADMIN) |
+| `PUT` | `/api/staff/{id}` | Memperbarui akun staf atau mereset kata sandi sementara (ADMIN) |
+| `GET`, `POST` | `/api/requests` | Petugas RS melihat dan mengajukan permintaan untuk rumah sakit akunnya |
+| `GET` | `/api/requests/queue` | Antrean; Petugas RS hanya menerima data rumah sakitnya |
 | `POST` | `/api/requests/{id}/reject` | Menolak permintaan dengan alasan (ADMIN) |
 | `POST` | `/api/distribution/process` | Memproses permintaan teratas atau ID tertentu lewat `idPermintaan` opsional |
 | `GET` | `/api/history` | Riwayat |
@@ -193,6 +203,8 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 ## Lisensi
 
 DonorIn menggunakan lisensi [MIT](./LICENSE), yang mengizinkan penggunaan, modifikasi, dan distribusi ulang dengan menyertakan pemberitahuan hak cipta dan lisensi. Dependensi pihak ketiga tetap mengikuti lisensi masing-masing.
+
+Panduan alur setup, pembuatan akun, dan batas akses tersedia di [docs/ALUR.md](docs/ALUR.md).
 
 ## Anggota Kelompok 11 (D17)
 

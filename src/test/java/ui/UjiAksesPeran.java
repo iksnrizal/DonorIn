@@ -5,7 +5,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import util.PengelolaDatabase;
-import util.SeedData;
+import util.KredensialUji;
+import util.SeedDataUji;
 import util.JsonReader;
 
 import java.net.InetSocketAddress;
@@ -31,7 +32,7 @@ class UjiAksesPeran {
         Files.deleteIfExists(berkas);
         PengelolaDatabase database=new PengelolaDatabase(berkas.toString());
         database.buatSkema();
-        SeedData.buatJikaKosong(database);
+        SeedDataUji.buatJikaKosong(database);
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/api",new PelayanServer(database));
         server.start();
@@ -45,14 +46,14 @@ class UjiAksesPeran {
     }
 
     @Test void adminDapatMemantauAntreanTetapiTidakMengajukanPermintaan() throws Exception {
-        String token=masuk("STF-0001","admin123");
+        String token=masuk("STF-0001",KredensialUji.ADMIN);
         assertEquals(200,panggil("GET","/api/requests/queue",token,"").statusCode());
         assertEquals(403,panggil("GET","/api/requests",token,"").statusCode());
         assertEquals(403,panggil("POST","/api/requests",token,"{}").statusCode());
     }
 
     @Test void petugasDonorDapatMengelolaDonorTetapiBukanStok() throws Exception {
-        String token=masuk("STF-0002","petugas123");
+        String token=masuk("STF-0002",KredensialUji.PETUGAS_DONOR);
         HttpResponse<String> dasbor=panggil("GET","/api/dashboard",token,"");
         assertEquals(200,dasbor.statusCode());
         Map<?,?> isiDasbor=(Map<?,?>)JsonReader.baca(dasbor.body());
@@ -67,7 +68,7 @@ class UjiAksesPeran {
     }
 
     @Test void pendonorHanyaMelihatProfilDanRiwayatMiliknya() throws Exception {
-        String token=masuk("DNR-0001","pendonor123");
+        String token=masuk("DNR-0001",KredensialUji.PENDONOR);
         HttpResponse<String> profil=panggil("GET","/api/donors",token,"");
         assertEquals(200,profil.statusCode());
         Map<?,?> isi=(Map<?,?>)JsonReader.baca(profil.body());
@@ -79,7 +80,7 @@ class UjiAksesPeran {
     }
 
     @Test void pendonorSelaluBookingKeDonorInTanpaTerikatRumahSakit() throws Exception {
-        String token=masuk("DNR-0001","pendonor123");
+        String token=masuk("DNR-0001",KredensialUji.PENDONOR);
         HttpResponse<String> daftarLokasi=panggil("GET","/api/lokasi-donor",token,"");
         assertEquals(200,daftarLokasi.statusCode());
         Map<?,?> isiLokasi=(Map<?,?>)JsonReader.baca(daftarLokasi.body());
@@ -96,7 +97,7 @@ class UjiAksesPeran {
     }
 
     @Test void stokLangsungMenandaiDanMembuangKantongKedaluwarsaTanpaDasbor() throws Exception {
-        String token=masuk("STF-0001","admin123");
+        String token=masuk("STF-0001",KredensialUji.ADMIN);
         LocalDate tanggalAmbil=LocalDate.now().minusDays(43);
         try(java.sql.Connection koneksi=java.sql.DriverManager.getConnection("jdbc:sqlite:"+berkas);
             java.sql.PreparedStatement pernyataan=koneksi.prepareStatement("""
@@ -138,7 +139,7 @@ class UjiAksesPeran {
     }
 
     @Test void petugasRsHanyaMelihatStokPermintaanRumahSakitnyaSendiri() throws Exception {
-        String token=masuk("STF-0003","rs123");
+        String token=masuk("STF-0003",KredensialUji.PETUGAS_RS);
         assertEquals(200,panggil("GET","/api/requests",token,"").statusCode());
         assertEquals(200,panggil("GET","/api/requests/queue",token,"").statusCode());
         assertEquals(403,panggil("GET","/api/stock",token,"").statusCode());
@@ -153,7 +154,7 @@ class UjiAksesPeran {
     }
 
     @Test void sesiMemuatPeranDariServerDanTidakPerluMenerkaPeranDiBrowser() throws Exception {
-        String token=masuk("DNR-0001","pendonor123");
+        String token=masuk("DNR-0001",KredensialUji.PENDONOR);
         HttpResponse<String> response=panggil("GET","/api/session",token,"");
         assertEquals(200,response.statusCode());
         Map<?,?> isi=(Map<?,?>)JsonReader.baca(response.body());

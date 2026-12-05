@@ -18,25 +18,28 @@ public class PendonorRepository implements Repository<Pendonor> {
         String sql = """
             INSERT INTO pendonor(id_pendonor,nama,telepon,tanggal_lahir,golongan_darah,berat_kg,
               tanggal_donor_terakhir,jumlah_donor,alamat,tanggal_jadwal,status_jadwal,catatan_jadwal,
-              hash_kata_sandi,id_rumah_sakit)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+              hash_kata_sandi,id_rumah_sakit,jenis_kelamin)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id_pendonor) DO UPDATE SET nama=excluded.nama,telepon=excluded.telepon,
               tanggal_lahir=excluded.tanggal_lahir,golongan_darah=excluded.golongan_darah,
               berat_kg=excluded.berat_kg,tanggal_donor_terakhir=excluded.tanggal_donor_terakhir,
               jumlah_donor=excluded.jumlah_donor,alamat=excluded.alamat,tanggal_jadwal=excluded.tanggal_jadwal,
               status_jadwal=excluded.status_jadwal,catatan_jadwal=excluded.catatan_jadwal,
-              hash_kata_sandi=excluded.hash_kata_sandi,id_rumah_sakit=excluded.id_rumah_sakit
+              hash_kata_sandi=excluded.hash_kata_sandi,id_rumah_sakit=excluded.id_rumah_sakit,
+              jenis_kelamin=excluded.jenis_kelamin
         """;
         try (Connection c = database.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1,p.getId()); ps.setString(2,p.getNama()); ps.setString(3,p.getTelepon());
-            ps.setString(4,p.getTanggalLahir().toString()); ps.setString(5,p.getGolonganDarah().name());
-            ps.setDouble(6,p.getBeratKg());
+            ps.setString(4,p.getTanggalLahir().toString());
+            ps.setString(5,p.getGolonganDarah()==null?null:p.getGolonganDarah().name());
+            if(p.getBeratKg()==null)ps.setNull(6,Types.REAL);else ps.setDouble(6,p.getBeratKg());
             ps.setString(7,p.getTanggalDonorTerakhir()==null?null:p.getTanggalDonorTerakhir().toString());
             ps.setInt(8,p.getJumlahDonor()); ps.setString(9,p.getAlamat());
             ps.setString(10,p.getTanggalJadwal()==null?null:p.getTanggalJadwal().toString());
             ps.setString(11,p.getStatusJadwal()==null?null:p.getStatusJadwal().name());
             ps.setString(12,p.getCatatanJadwal());
-            ps.setString(13,p.getHashKataSandi());ps.setString(14,p.getIdRumahSakit());ps.executeUpdate();
+            ps.setString(13,p.getHashKataSandi());ps.setString(14,p.getIdRumahSakit());
+            ps.setString(15,p.getJenisKelamin());ps.executeUpdate();
             return p;
         } catch (SQLException e) { throw new IllegalStateException("Gagal menyimpan pendonor", e); }
     }
@@ -60,8 +63,12 @@ public class PendonorRepository implements Repository<Pendonor> {
     }
     private Pendonor pemetaan(ResultSet rs)throws SQLException{
         Pendonor p=new Pendonor(rs.getString("id_pendonor"),rs.getString("nama"),rs.getString("telepon"),
-            LocalDate.parse(rs.getString("tanggal_lahir")),GolonganDarah.valueOf(rs.getString("golongan_darah")),
-            rs.getDouble("berat_kg"),rs.getString("alamat"));
+            LocalDate.parse(rs.getString("tanggal_lahir")),rs.getString("jenis_kelamin"),
+            rs.getString("alamat"));
+        String golonganDarah=rs.getString("golongan_darah");
+        if(golonganDarah!=null)p.setGolonganDarah(GolonganDarah.valueOf(golonganDarah));
+        double beratKg=rs.getDouble("berat_kg");
+        if(!rs.wasNull())p.setBeratKg(beratKg);
         String terakhir=rs.getString("tanggal_donor_terakhir"); if(terakhir!=null)p.setTanggalDonorTerakhir(LocalDate.parse(terakhir));
         p.setJumlahDonor(rs.getInt("jumlah_donor"));
         String jadwal=rs.getString("tanggal_jadwal"); if(jadwal!=null)p.setTanggalJadwal(LocalDate.parse(jadwal));
