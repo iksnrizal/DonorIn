@@ -28,26 +28,47 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
 | Tampilan | Tema siang/malam, navigasi sticky berlatar solid, layout responsif, dan label golongan darah ringkas seperti `AB+` |
 
+## Rilis v0.1
+
+DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v0.1 menyediakan paket JAR untuk Windows x64 dan memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1) untuk mengunduh JAR, checksum, atau installer.
+
 ## Persyaratan
 
-- JDK 25 (bukan hanya JRE).
-- Koneksi internet saat build pertama untuk mengunduh Maven dan dependensi.
+- JDK 25 x64. Installer Windows akan memasangnya melalui `winget` jika belum tersedia.
+- Koneksi internet untuk mengunduh rilis atau, saat build pertama, Maven dan dependensi.
 - Maven tidak perlu dipasang manual; proyek menyediakan Maven Wrapper.
 
-## Instalasi, build, dan jalankan
+## Instalasi otomatis (Windows x64)
+
+Unduh `install.ps1` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1), lalu jalankan di PowerShell:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Installer memasang Microsoft OpenJDK 25 melalui `winget` jika diperlukan, mengunduh JAR dan memverifikasi SHA-256, lalu memasang aplikasi di `%LOCALAPPDATA%\Programs\DonorIn` dan membuat pintasan di Start Menu. Jika repositori masih privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Untuk unduhan tanpa autentikasi, repositori dan rilis harus bersifat publik.
+
+## Instalasi manual (Windows x64)
+
+1. Pasang JDK 25 x64, misalnya dengan `winget install --id Microsoft.OpenJDK.25 --exact`, atau unduh dari [Microsoft Build of OpenJDK](https://learn.microsoft.com/java/openjdk/download).
+2. Unduh `DonorIn-v0.1-windows-x64.jar` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1).
+3. Buka PowerShell di folder tempat JAR diunduh, lalu jalankan:
+
+```powershell
+java -version
+java -jar .\DonorIn-v0.1-windows-x64.jar
+```
+
+Pastikan versi yang tercetak adalah 25. Jendela DonorIn akan terbuka dan database `donorin.db` dibuat pada folder kerja aplikasi.
+
+## Build dari sumber
 
 ### Windows
-
-1. Pasang JDK 25 64-bit. Pastikan perintah `java -version` dan `javac -version` menampilkan versi 25.
-2. Buka PowerShell di folder proyek. Maven tidak perlu dipasang karena proyek menyediakan Maven Wrapper.
-3. Build aplikasi dan jalankan JAR:
 
 ```powershell
 .\mvnw.cmd clean package
 java -jar .\target\donorin.jar
 ```
-
-Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`.
 
 ### Linux/macOS
 
@@ -56,13 +77,13 @@ Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. 
 java -jar target/donorin.jar
 ```
 
-Untuk menjalankan langsung dari sumber saat pengembangan di Linux/macOS:
+Untuk menjalankan langsung dari sumber saat pengembangan:
 
 ```bash
 ./mvnw javafx:run
 ```
 
-DonorIn adalah aplikasi Java desktop, bukan APK Android. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
+Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Server lokal mendengarkan port `8080`; alamat akses jaringan lokal dicetak di konsol. Tutup jendela aplikasi untuk menghentikan server. Jika port `8080` sedang dipakai, aplikasi memilih port bebas dan mencetak alamat yang digunakan.
 
 ### Akun demo
 
