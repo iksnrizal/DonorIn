@@ -30,11 +30,11 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 
 ## Rilis v0.1
 
-DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v0.1 menyediakan paket JAR untuk Windows x64 dan memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1) untuk mengunduh JAR, checksum, atau installer.
+DonorIn adalah aplikasi desktop JavaFX, bukan APK Android. Rilis v0.1 menyediakan JAR Windows x64 serta skrip installer Windows, Linux, dan macOS. Semua platform memerlukan JDK 25. [Buka halaman rilis GitHub](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1) untuk mengunduh aset rilis.
 
 ## Persyaratan
 
-- JDK 25 x64. Installer Windows akan memasangnya melalui `winget` jika belum tersedia.
+- JDK 25. Installer Windows akan memasang JDK x64 melalui `winget`; installer Linux/macOS akan mengunduh JDK yang sesuai jika belum tersedia.
 - Koneksi internet untuk mengunduh rilis atau, saat build pertama, Maven dan dependensi.
 - Maven tidak perlu dipasang manual; proyek menyediakan Maven Wrapper.
 
@@ -60,6 +60,37 @@ java -jar .\DonorIn-v0.1-windows-x64.jar
 ```
 
 Pastikan versi yang tercetak adalah 25. Jendela DonorIn akan terbuka dan database `donorin.db` dibuat pada folder kerja aplikasi.
+
+## Instalasi otomatis (Linux/macOS)
+
+Unduh `install.sh` dari bagian **Assets** pada [rilis v0.1](https://github.com/iksnrizal/DonorIn/releases/tag/v0.1), lalu jalankan dari Terminal:
+
+```bash
+chmod +x ./install.sh
+./install.sh
+```
+
+Skrip mendeteksi OS dan arsitektur, memasang JDK 25 di direktori pengguna jika belum tersedia, mengunduh sumber rilis v0.1, lalu membangun paket JavaFX khusus untuk platform tersebut. Di Linux skrip membuat launcher dan pintasan menu aplikasi; di macOS skrip membuat `DonorIn.app` di `~/Applications`. Instalasi memerlukan koneksi internet. Untuk repositori privat, autentikasikan GitHub CLI dengan `gh auth login` atau atur `GH_TOKEN`/`GITHUB_TOKEN` dengan izin baca konten. Linux memerlukan desktop grafis dan pustaka sistem yang dibutuhkan JavaFX/WebView, termasuk GTK 3.
+
+## Instalasi manual (Linux/macOS)
+
+1. Pasang JDK 25 untuk OS dan arsitektur Anda. Pastikan `java -version` menampilkan versi 25.
+2. Clone repositori atau unduh sumber rilis v0.1. Dari folder proyek, bangun aplikasi pada komputer tempat aplikasi akan dijalankan:
+
+```bash
+./mvnw clean package
+```
+
+3. Pasang JAR ke folder pengguna dan jalankan:
+
+```bash
+mkdir -p "$HOME/DonorIn"
+cp target/donorin.jar "$HOME/DonorIn/donorin.jar"
+cd "$HOME/DonorIn"
+java -jar ./donorin.jar
+```
+
+Build pada komputer tujuan memilih pustaka JavaFX sesuai OS. Database `donorin.db` dibuat di folder `~/DonorIn`. Untuk Linux, pastikan desktop grafis serta pustaka GTK 3/WebView yang diperlukan JavaFX tersedia.
 
 ## Build dari sumber
 
