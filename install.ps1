@@ -65,7 +65,14 @@ function Find-Java25 {
 
     foreach ($javaHome in ($script:javaHomeCandidates | Select-Object -Unique)) {
         $javaExe = Join-Path $javaHome 'bin\java.exe'
-        $versionOutput = (& $javaExe -version 2>&1 | Out-String)
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $versionOutput = (& $javaExe -version 2>&1 | Out-String)
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
         if ($versionOutput -match 'version "25(?:\.|")') {
             return $javaHome
         }
