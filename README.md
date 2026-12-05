@@ -190,6 +190,10 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | `POST` | `/api/distribution/process` | Memproses permintaan teratas atau ID tertentu lewat `idPermintaan` opsional |
 | `GET` | `/api/history` | Riwayat |
 
+## Lisensi
+
+DonorIn menggunakan lisensi [MIT](./LICENSE), yang mengizinkan penggunaan, modifikasi, dan distribusi ulang dengan menyertakan pemberitahuan hak cipta dan lisensi. Dependensi pihak ketiga tetap mengikuti lisensi masing-masing.
+
 ## Anggota Kelompok 11 (D17)
 
 | No. | Nama | NPM |
