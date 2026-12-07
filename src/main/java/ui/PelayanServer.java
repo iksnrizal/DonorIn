@@ -502,9 +502,10 @@ public class PelayanServer implements HttpHandler {
                 return ringkasRumahSakit(rumah);
             }
             if(method.equals("DELETE")){
-                rumah.setAktif(false);
-                rumahSakitRepository.save(rumah);
-                return Map.of("pesan","Rumah sakit dinonaktifkan");
+                if(!rumahSakitRepository.deleteIfUnused(rumah.getIdRumahSakit()))
+                    throw new ApiException(409,
+                        "Rumah sakit memiliki data pendonor, staf, atau permintaan. Nonaktifkan untuk menyimpan data terkait.");
+                return Map.of("pesan","Rumah sakit berhasil dihapus");
             }
         }
         throw new ApiException(405,"Operasi rumah sakit tidak tersedia");

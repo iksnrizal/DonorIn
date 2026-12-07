@@ -30,7 +30,22 @@ public class RumahSakitRepository implements Repository<RumahSakit>{
     }
     public Optional<RumahSakit> findById(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM rumah_sakit WHERE id_rumah_sakit=?")){ps.setString(1,id);try(ResultSet rs=ps.executeQuery()){return rs.next()?Optional.of(pemetaan(rs)):Optional.empty();}}catch(SQLException e){throw new IllegalStateException("Gagal mencari rumah sakit",e);}}
     public List<RumahSakit> findAll(){List<RumahSakit> semua=new ArrayList<>();try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("SELECT * FROM rumah_sakit ORDER BY nama");ResultSet rs=ps.executeQuery()){while(rs.next())semua.add(pemetaan(rs));}catch(SQLException e){throw new IllegalStateException("Gagal mengambil rumah sakit",e);}return semua;}
-    public void delete(String id){try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("DELETE FROM rumah_sakit WHERE id_rumah_sakit=?")){ps.setString(1,id);ps.executeUpdate();}catch(SQLException e){throw new IllegalStateException("Gagal menghapus rumah sakit",e);}}
+    public boolean deleteIfUnused(String id){
+        try(Connection c=database.getConnection();PreparedStatement ps=c.prepareStatement("""
+            DELETE FROM rumah_sakit
+            WHERE id_rumah_sakit=?
+              AND NOT EXISTS(SELECT 1 FROM permintaan_darah WHERE id_rumah_sakit=?)
+              AND NOT EXISTS(SELECT 1 FROM staf WHERE id_rumah_sakit=?)
+              AND NOT EXISTS(SELECT 1 FROM pendonor WHERE id_rumah_sakit=?)
+            """)){
+            ps.setString(1,id);ps.setString(2,id);ps.setString(3,id);ps.setString(4,id);
+            return ps.executeUpdate()>0;
+        }catch(SQLException e){throw new IllegalStateException("Gagal menghapus rumah sakit",e);}
+    }
+    @Override public void delete(String id){
+        if(!deleteIfUnused(id))
+            throw new IllegalStateException("Rumah sakit memiliki data terkait dan tidak dapat dihapus");
+    }
     private RumahSakit pemetaan(ResultSet rs)throws SQLException{return new RumahSakit(
         rs.getString("id_rumah_sakit"),rs.getString("nama"),rs.getString("alamat"),
         rs.getString("kota"),rs.getString("telepon"),rs.getString("nama_penanggung_jawab"),

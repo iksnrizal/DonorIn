@@ -768,7 +768,7 @@ async function layarStok(){
 }
 async function layarRumahSakit(){
   const data=await panggil("/api/hospitals");
-  const baris=(data.rumahSakit||[]).map(r=>`<tr><td data-label="ID">${amanHtml(r.idRumahSakit)}</td><td data-label="Nama">${amanHtml(r.nama)}</td><td data-label="Alamat">${amanHtml(r.alamat)}, ${amanHtml(r.kota)}</td><td data-label="Telepon">${amanHtml(r.telepon)}</td><td data-label="Penanggung jawab">${amanHtml(r.namaPenanggungJawab)}</td><td data-label="Status">${r.aktif?'<span class="badge status-aman">Aktif</span>':'<span class="badge status-kritis">Nonaktif</span>'}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol sekunder" data-edit-rumah-sakit="${amanHtml(r.idRumahSakit)}">Edit</button><button class="tombol sekunder" data-toggle-rumah-sakit="${amanHtml(r.idRumahSakit)}">${r.aktif?"Nonaktifkan":"Aktifkan"}</button></div></td></tr>`).join("");
+  const baris=(data.rumahSakit||[]).map(r=>`<tr><td data-label="ID">${amanHtml(r.idRumahSakit)}</td><td data-label="Nama">${amanHtml(r.nama)}</td><td data-label="Alamat">${amanHtml(r.alamat)}, ${amanHtml(r.kota)}</td><td data-label="Telepon">${amanHtml(r.telepon)}</td><td data-label="Penanggung jawab">${amanHtml(r.namaPenanggungJawab)}</td><td data-label="Status">${r.aktif?'<span class="badge status-aman">Aktif</span>':'<span class="badge status-kritis">Nonaktif</span>'}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol sekunder" data-edit-rumah-sakit="${amanHtml(r.idRumahSakit)}">Edit</button><button class="tombol sekunder" data-toggle-rumah-sakit="${amanHtml(r.idRumahSakit)}">${r.aktif?"Nonaktifkan":"Aktifkan"}</button><button class="tombol sekunder" data-hapus-rumah-sakit="${amanHtml(r.idRumahSakit)}">Hapus</button></div></td></tr>`).join("");
   $("#konten").innerHTML=`<h1 class="judul-halaman">Rumah Sakit</h1><div class="grid-dua"><article class="kartu"><h2>Daftar Rumah Sakit</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Penanggung jawab</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="7">Belum ada data rumah sakit.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormRumahSakit">Tambah Rumah Sakit</h2><form id="formRumahSakit" class="grid-form"><input id="idRumahSakit" name="idRumahSakit" type="hidden">${lapangan("nama","Nama instansi","text","Nama rumah sakit")}${lapangan("alamat","Alamat","text","Alamat lengkap")}${lapangan("kota","Kota","text","Kota")}${lapangan("telepon","Nomor telepon","tel","Nomor telepon Indonesia")}${lapangan("namaPenanggungJawab","Nama penanggung jawab","text","Nama penanggung jawab")}<div class="aksi form-penuh"><button class="tombol">Simpan</button><button id="batalEditRumahSakit" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
   siapkanPaginasiTabel($("#konten"));
   const form=$("#formRumahSakit");
@@ -797,9 +797,21 @@ async function layarRumahSakit(){
     const rumah=(data.rumahSakit||[]).find(item=>item.idRumahSakit===pemicu.dataset.toggleRumahSakit);
     try{
       if(!rumah||!await dialogKonfirmasi(`${rumah.aktif?"Nonaktifkan":"Aktifkan"} rumah sakit ${rumah.nama}?`))return;
-      if(rumah.aktif)await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"DELETE"});
-      else await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"PUT",body:JSON.stringify({...rumah,aktif:true})});
+      await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{
+        method:"PUT",body:JSON.stringify({...rumah,aktif:!rumah.aktif})
+      });
       tampilkanToast(`Rumah sakit ${rumah.aktif?"dinonaktifkan":"diaktifkan"}`);await layarRumahSakit();
+    }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
+  });
+  $$("[data-hapus-rumah-sakit]").forEach(tombol=>tombol.onclick=async event=>{
+    const pemicu=event.currentTarget,selesai=kunciAksi(pemicu);if(!selesai)return;
+    const rumah=(data.rumahSakit||[]).find(item=>item.idRumahSakit===pemicu.dataset.hapusRumahSakit);
+    try{
+      if(!rumah||!await dialogKonfirmasi(
+        `Hapus rumah sakit ${rumah.nama} secara permanen? Data yang masih memiliki pendonor, staf, atau permintaan tidak dapat dihapus.`
+      ))return;
+      const hasil=await panggil(`/api/hospitals/${encodeURIComponent(rumah.idRumahSakit)}`,{method:"DELETE"});
+      tampilkanToast(hasil.pesan||"Rumah sakit berhasil dihapus");await layarRumahSakit();
     }catch(e){tampilkanToast(e.message,"gagal")}finally{selesai()}
   });
   form.onsubmit=async event=>{

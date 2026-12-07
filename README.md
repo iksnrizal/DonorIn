@@ -28,7 +28,7 @@ Aplikasi dibuka sebagai jendela desktop JavaFX. Antarmukanya memakai HTML, CSS, 
 | Akses pengguna | Tampilan dan API dibatasi berdasarkan peran pengguna |
 | Keamanan akun | Admin pertama dibuat saat setup; staf wajib mengganti kata sandi sementara pada login pertama |
 | Tampilan | Tema siang/malam, gaya merah-putih, tipografi sistem modern, navigasi sticky berlatar solid, dan layout responsif |
-| Penggunaan awal | Database baru otomatis diisi data contoh terkait; Admin pertama tetap dibuat melalui setup lokal |
+| Penggunaan awal | Database baru otomatis diisi data contoh terkait dengan stok bervariasi (0, 1, 3, dan 5-10 kantong); Admin pertama tetap dibuat melalui setup lokal |
 
 ## Rilis v1.0.1
 
@@ -189,7 +189,7 @@ Jalankan DonorIn di komputer, sambungkan HP ke jaringan Wi-Fi yang sama, lalu bu
 | `POST` | `/api/stock/discard-expired` | Membuang stok kedaluwarsa |
 | `GET` | `/api/stock/export` | Ekspor CSV |
 | `GET`, `POST` | `/api/hospitals` | Melihat daftar dan menambahkan rumah sakit lengkap (ADMIN) |
-| `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat/mengubah data, atau menonaktifkan rumah sakit secara lunak (ADMIN) |
+| `GET`, `PUT`, `DELETE` | `/api/hospitals/{id}` | Melihat/mengubah status atau menghapus rumah sakit (ADMIN); penghapusan ditolak jika masih terkait pendonor, staf, atau permintaan |
 | `GET`, `POST` | `/api/staff` | Daftar dan pembuatan akun Admin/Petugas Donor/Petugas RS (ADMIN) |
 | `PUT` | `/api/staff/{id}` | Memperbarui akun staf atau mereset kata sandi sementara (ADMIN) |
 | `GET`, `POST` | `/api/requests` | Petugas RS melihat dan mengajukan permintaan untuk rumah sakit akunnya |

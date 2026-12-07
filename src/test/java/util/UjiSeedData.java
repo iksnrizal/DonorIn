@@ -2,6 +2,8 @@ package util;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import model.GolonganDarah;
+import model.JenisProduk;
 import repository.PendonorRepository;
 import repository.RumahSakitRepository;
 import repository.StafRepository;
@@ -16,6 +18,10 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UjiSeedData {
+    private static final int[][] EXPECTED_STOCK = {
+        {0, 10}, {1, 9}, {3, 8}, {7, 0}, {9, 1}, {10, 3}, {5, 6}, {2, 4}
+    };
+
     @TempDir
     Path folderSementara;
 
@@ -29,17 +35,90 @@ class UjiSeedData {
         SeedData.buatJikaKosong(database);
 
         assertEquals(1, new StafRepository(database).findAll().size());
-        assertEquals("PETUGAS_DONOR",new StafRepository(database).findById("STF-DEMO-DONOR").orElseThrow().getPeran());
-        assertNull(new StafRepository(database).findById("STF-DEMO-DONOR").orElseThrow().getHashKataSandi());
+        assertEquals("PETUGAS_DONOR",new StafRepository(database).findById("STF-0002").orElseThrow().getPeran());
+        assertNull(new StafRepository(database).findById("STF-0002").orElseThrow().getHashKataSandi());
         assertEquals(20, new PendonorRepository(database).findAll().size());
         assertEquals(10, new RumahSakitRepository(database).findAll().size());
         assertEquals(12, jumlah(database,"sesi_donasi"));
         assertEquals(12, jumlah(database,"skrining_kesehatan"));
-        assertEquals(24, jumlah(database,"produk_darah"));
         assertEquals(10, jumlah(database,"permintaan_darah"));
         assertEquals(4, jumlah(database,"catatan_distribusi"));
         assertEquals(6, jumlah(database,"pendonor","status_jadwal IS NOT NULL"));
         assertEquals(0, jumlah(database,"pendonor","username IS NULL"));
+        assertEquals(0, jumlah(database,"pendonor","id_pendonor LIKE '%DEMO%'"));
+        assertEquals(0, jumlah(database,"staf","id_staf LIKE '%DEMO%'"));
+        int indeksGolongan = 0;
+        for (GolonganDarah golongan : GolonganDarah.values()) {
+            for (JenisProduk jenis : JenisProduk.values()) {
+                int tersedia = stokTersedia(database, golongan, jenis);
+                assertEquals(EXPECTED_STOCK[indeksGolongan][jenis.ordinal()], tersedia,
+                    golongan + " " + jenis + " stock");
+            }
+            indeksGolongan++;
+        }
+        try (Connection koneksi = database.getConnection();
+             Statement pernyataan = koneksi.createStatement();
+             ResultSet hasil = pernyataan.executeQuery("PRAGMA foreign_key_check")) {
+            assertFalse(hasil.next());
+        }
+    }
+
+    @Test
+    void migrasiSeedLamaMenghapusDemoDariIdDanMempertahankanRelasi() throws Exception {
+        PengelolaDatabase database =
+            new PengelolaDatabase(folderSementara.resolve("seed-lama.db").toString());
+        database.buatSkema();
+        SeedData.buatJikaKosong(database);
+
+        try (Connection koneksi = database.getConnection()) {
+            koneksi.setAutoCommit(false);
+            try (Statement pernyataan = koneksi.createStatement()) {
+                pernyataan.execute("PRAGMA defer_foreign_keys = ON");
+                pernyataan.executeUpdate("""
+                    UPDATE pendonor SET id_pendonor='DNR-DEMO-01' WHERE id_pendonor='DNR-0001'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE sesi_donasi SET id_pendonor='DNR-DEMO-01' WHERE id_pendonor='DNR-0001'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE riwayat_skrining SET id_pendonor='DNR-DEMO-01' WHERE id_pendonor='DNR-0001'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE staf SET id_staf='STF-DEMO-DONOR' WHERE id_staf='STF-0002'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE sesi_donasi SET id_petugas='STF-DEMO-DONOR' WHERE id_petugas='STF-0002'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE catatan_distribusi SET diproses_oleh='STF-DEMO-DONOR'
+                    WHERE diproses_oleh='STF-0002'
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE produk_darah SET status='TERSEDIA'
+                    WHERE id_kantong IN ('BAG-DEMO-09-P','BAG-DEMO-04-F')
+                    """);
+                pernyataan.executeUpdate("""
+                    UPDATE produk_darah SET status='TERSEDIA' WHERE id_kantong LIKE 'BAG-DATA-%'
+                    """);
+                pernyataan.executeUpdate("""
+                    DELETE FROM donorin_seed_migrasi WHERE versi='stok-contoh-bervariasi-v2'
+                    """);
+            }
+            koneksi.commit();
+        }
+
+        SeedData.buatJikaKosong(database);
+
+        assertEquals(0, jumlah(database,"pendonor","id_pendonor LIKE '%DEMO%'"));
+        assertEquals(0, jumlah(database,"staf","id_staf LIKE '%DEMO%'"));
+        int indeksGolongan = 0;
+        for (GolonganDarah golongan : GolonganDarah.values()) {
+            for (JenisProduk jenis : JenisProduk.values()) {
+                assertEquals(EXPECTED_STOCK[indeksGolongan][jenis.ordinal()],
+                    stokTersedia(database, golongan, jenis), golongan + " " + jenis + " stock");
+            }
+            indeksGolongan++;
+        }
         try (Connection koneksi = database.getConnection();
              Statement pernyataan = koneksi.createStatement();
              ResultSet hasil = pernyataan.executeQuery("PRAGMA foreign_key_check")) {
@@ -139,6 +218,24 @@ class UjiSeedData {
                  "SELECT COUNT(*) FROM " + tabel + " WHERE " + kondisi)) {
             assertTrue(hasil.next());
             return hasil.getInt(1);
+        }
+    }
+
+    private int stokTersedia(PengelolaDatabase database, GolonganDarah golongan,
+                             JenisProduk jenis) throws Exception {
+        try (Connection koneksi = database.getConnection();
+             PreparedStatement pernyataan = koneksi.prepareStatement("""
+                 SELECT COUNT(*) FROM produk_darah
+                 WHERE golongan_darah=? AND jenis_produk=? AND status='TERSEDIA'
+                   AND tanggal_kedaluwarsa>=?
+                 """)) {
+            pernyataan.setString(1, golongan.name());
+            pernyataan.setString(2, jenis.name());
+            pernyataan.setString(3, LocalDate.now().toString());
+            try (ResultSet hasil = pernyataan.executeQuery()) {
+                assertTrue(hasil.next());
+                return hasil.getInt(1);
+            }
         }
     }
 }

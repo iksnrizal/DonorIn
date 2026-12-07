@@ -159,7 +159,7 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
     }
 
     @Test
-    void rumahSakitDenganPermintaanTidakDapatDihapus() throws Exception {
+    void rumahSakitDenganPermintaanTidakDapatDihapusTetapiDapatDinonaktifkan() throws Exception {
         String petugasRs = masukPetugasRs();
         HttpResponse<String> dibuat = panggil("POST", "/api/requests", petugasRs,
                 "{\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\","
@@ -168,12 +168,14 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
 
         String admin = masukAdmin();
         HttpResponse<String> dihapus = panggil("DELETE", "/api/hospitals/HSP-0001", admin, "");
-        assertEquals(200, dihapus.statusCode());
-        assertFalse(Boolean.TRUE.equals(bacaJson(panggil("GET", "/api/hospitals/HSP-0001", admin, "")).get("aktif")));
+        assertEquals(409, dihapus.statusCode());
+        assertTrue(dihapus.body().contains("memiliki data pendonor, staf, atau permintaan"));
+        assertTrue(Boolean.TRUE.equals(bacaJson(
+            panggil("GET", "/api/hospitals/HSP-0001", admin, "")).get("aktif")));
     }
 
     @Test
-    void rumahSakitDapatDitambahDiperbaruiDanDihapus() throws Exception {
+    void rumahSakitDapatDitambahDiperbaruiDinonaktifkanDanDihapus() throws Exception {
         String admin = masukAdmin();
         HttpResponse<String> dibuat = panggil("POST", "/api/hospitals", admin,
                 "{\"nama\":\"Rumah Sakit Uji\",\"alamat\":\"Jl. Uji 1\","
@@ -193,8 +195,14 @@ class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
         assertEquals(200, diperbarui.statusCode(), diperbarui.body());
         assertEquals("Rumah Sakit Uji Baru",
                 bacaJson(panggil("GET", "/api/hospitals/" + id, admin, "")).get("nama"));
+        String dataRumahBaru = "{\"nama\":\"Rumah Sakit Uji Baru\",\"alamat\":\"Jl. Uji 2\","
+                + "\"kota\":\"Kota Baru\",\"telepon\":\"" + util.DataUji.nomorPonsel() + "\","
+                + "\"namaPenanggungJawab\":\"Penanggung Jawab Baru\",\"aktif\":false}";
+        assertEquals(200, panggil("PUT", "/api/hospitals/" + id, admin, dataRumahBaru).statusCode());
+        assertFalse(Boolean.TRUE.equals(
+            bacaJson(panggil("GET", "/api/hospitals/" + id, admin, "")).get("aktif")));
         assertEquals(200, panggil("DELETE", "/api/hospitals/" + id, admin, "").statusCode());
-        assertFalse(Boolean.TRUE.equals(bacaJson(panggil("GET", "/api/hospitals/" + id, admin, "")).get("aktif")));
+        assertEquals(404, panggil("GET", "/api/hospitals/" + id, admin, "").statusCode());
     }
 
     @Test
