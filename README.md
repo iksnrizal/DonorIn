@@ -105,7 +105,7 @@ java -jar .\target\donorin.jar
 
 Build pertama memerlukan koneksi internet untuk mengunduh Maven dan dependensi. Tutup aplikasi yang sedang berjalan sebelum menjalankan `clean package`, agar JAR tidak terkunci. Jendela DonorIn akan terbuka dan server lokal berjalan pada port `8080`. Jika database belum memiliki ADMIN, setup awal akan meminta nama, username, nomor HP Indonesia, tanggal lahir, kata sandi, dan konfirmasi kata sandi. Server menetapkan peran ADMIN dan menampilkan username setelah setup. Setup hanya dapat dilakukan dari komputer yang menjalankan aplikasi.
 
-Pada penggunaan pertama, database kosong otomatis diisi 10 rumah sakit, 20 pendonor, jadwal donor, riwayat skrining/donasi, stok, permintaan, dan distribusi contoh. Tidak ada akun Admin atau kata sandi bawaan; Admin pertama tetap dibuat melalui setup lokal. Database yang sudah berisi data tidak ditambahkan data contoh. Untuk memilih lokasi database sendiri, gunakan `--db <file>`; contoh `java -jar .\target\donorin.jar --db .\data\donorin.db`.
+Pada penggunaan pertama, database kosong otomatis diisi 10 rumah sakit, 20 pendonor, jadwal donor, riwayat skrining/donasi, stok, permintaan, dan distribusi contoh. ID kantong memakai format ringkas dan unik seperti `BAG-0001`; ID lama dimigrasikan tanpa memutus riwayat distribusi. Tidak ada akun Admin atau kata sandi bawaan; Admin pertama tetap dibuat melalui setup lokal. Database yang sudah berisi data tidak ditambahkan data contoh. Untuk memilih lokasi database sendiri, gunakan `--db <file>`; contoh `java -jar .\target\donorin.jar --db .\data\donorin.db`.
 
 ### Linux/macOS
 

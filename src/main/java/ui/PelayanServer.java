@@ -93,11 +93,11 @@ public class PelayanServer implements HttpHandler {
 
     private synchronized Map<String,Object> buatAdminAwal(HttpExchange exchange) throws Exception {
         if(!permintaanDariLoopback(exchange))
-            throw new ApiException(403,"Pembuatan admin awal hanya tersedia dari komputer ini");
+            throw new ApiException(403,"Pembuatan akun pengelola awal hanya tersedia dari komputer ini");
         if(adaAdmin())
-            throw new ApiException(403,"Setup admin awal hanya tersedia sebelum admin pertama dibuat");
+            throw new ApiException(403,"Setup akun pengelola awal hanya tersedia sebelum akun pengelola pertama dibuat");
         if(stafRepository.findById(ID_ADMIN_AWAL).isPresent())
-            throw new ApiException(403,"ID admin awal sudah digunakan dan setup tidak dapat dilanjutkan");
+            throw new ApiException(403,"ID akun pengelola awal sudah digunakan dan setup tidak dapat dilanjutkan");
 
         Map<String,Object> data=bacaObjek(exchange);
         LocalDate tanggalLahir;
@@ -109,7 +109,7 @@ public class PelayanServer implements HttpHandler {
         if(tanggalLahir.isAfter(LocalDate.now()))
             throw new ApiException(400,"Tanggal lahir tidak boleh di masa depan");
         if(tanggalLahir.isAfter(LocalDate.now().minusYears(17)))
-            throw new ApiException(400,"Administrator harus berusia sekurang-kurangnya 17 tahun");
+            throw new ApiException(400,"Pengelola harus berusia sekurang-kurangnya 17 tahun");
         String telepon=normalisasiTeleponIndonesia(teks(data,"telepon"));
         String username=teks(data,"username");
         if(usernameSudahDipakai(username,null))

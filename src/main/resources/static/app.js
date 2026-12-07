@@ -143,7 +143,7 @@ async function tampilanMasuk(){
       <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
       <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
       <h1 class="judul-halaman">DonorIn belum disiapkan</h1>
-      <p class="teks-bantu" role="status">Akun admin pertama hanya dapat dibuat di komputer yang menjalankan DonorIn. Minta pengelola komputer menyelesaikan setup, lalu muat ulang halaman ini.</p>
+      <p class="teks-bantu" role="status">Akun pengelola pertama hanya dapat dibuat di komputer yang menjalankan DonorIn. Minta pengelola komputer menyelesaikan setup, lalu muat ulang halaman ini.</p>
       <button id="cobaMuatMasuk" class="tombol" type="button">Muat ulang</button>
     </section></main>`;
     perbaruiTombolTema($("#tombolTemaMasuk"));
@@ -156,8 +156,8 @@ async function tampilanMasuk(){
       <button id="tombolTemaMasuk" class="tombol-tema" type="button"></button>
       <div class="merek"><img class="logo" src="/ikon.svg" alt=""><b>Donor<span>In</span></b></div>
       <p class="tagline">Setetes Darah, Sejuta Harapan.</p>
-      <h1 id="judulAdminAwal" class="judul-halaman">Setup Awal: Buat Akun Admin</h1>
-      <p class="teks-bantu">Buat admin pertama di komputer ini. Tidak ada akun bawaan; data akun disimpan lokal.</p>
+      <h1 id="judulAdminAwal" class="judul-halaman">Setup Awal: Buat Akun Pengelola</h1>
+      <p class="teks-bantu">Buat akun pengelola pertama di komputer ini. Tidak ada akun bawaan; data akun disimpan lokal.</p>
       <form id="formAdminAwal" class="grid-form">
         <div class="lapangan"><label for="setupNama">Nama</label><input id="setupNama" name="nama" required autocomplete="name"></div>
         <div class="lapangan"><label for="setupUsername">Username</label><input id="setupUsername" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div>
@@ -165,7 +165,7 @@ async function tampilanMasuk(){
         ${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}
         <div class="lapangan"><label for="setupPassword">Kata sandi (minimal 8 karakter)</label><input id="setupPassword" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
         <div class="lapangan"><label for="setupKonfirmasiPassword">Konfirmasi kata sandi</label><input id="setupKonfirmasiPassword" name="konfirmasiPassword" type="password" minlength="8" required autocomplete="new-password"></div>
-        <button class="tombol" type="submit" style="grid-column:1/-1">Buat akun admin</button>
+        <button class="tombol" type="submit" style="grid-column:1/-1">Buat akun pengelola</button>
       </form>
     </section></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
     tampilMaskot($("#maskotSetup"),"maskot-sapa",{ukuran:"lg",login:true});
@@ -196,11 +196,11 @@ async function tampilanMasuk(){
         await tampilanMasuk();
         $("#username").value=admin.username;
         $("#password").focus();
-        tampilkanToast(`Akun admin ${admin.username} berhasil dibuat. Silakan masuk.`);
+        tampilkanToast(`Akun pengelola ${admin.username} berhasil dibuat. Silakan masuk.`);
       }catch(error){
         if(error.status===403){
           await tampilanMasuk();
-          tampilkanToast("Akun admin awal sudah dibuat. Silakan masuk.");
+          tampilkanToast("Akun pengelola awal sudah dibuat. Silakan masuk.");
         }else tampilkanToast(error.message,"gagal");
       }
       finally{selesai()}
@@ -830,10 +830,10 @@ async function layarStaf(){
   const [dataStaf,dataRumahSakit]=await Promise.all([panggil("/api/staff"),panggil("/api/hospitals")]);
   const rumahSakit=dataRumahSakit.rumahSakit||[];
   const rumahSakitPerId=new Map(rumahSakit.map(r=>[r.idRumahSakit,r.nama]));
-  const labelPeran={ADMIN:"Admin",PETUGAS_DONOR:"Petugas Donor",PETUGAS_RS:"Petugas RS"};
+  const labelPeran={ADMIN:"Pengelola",PETUGAS_DONOR:"Petugas Donor",PETUGAS_RS:"Petugas RS"};
   const baris=(dataStaf.staf||[]).map(s=>`<tr><td data-label="ID">${amanHtml(s.idStaf)}</td><td data-label="Nama">${amanHtml(s.nama)}</td><td data-label="Username">${amanHtml(s.username||"-")}</td><td data-label="Telepon">${amanHtml(s.telepon)}</td><td data-label="Tanggal lahir">${amanHtml(s.tanggalLahir)}</td><td data-label="Peran">${amanHtml(labelPeran[s.peran]||s.peran)}</td><td data-label="Rumah sakit">${amanHtml(rumahSakitPerId.get(s.idRumahSakit)||"-")}</td><td data-label="Kata sandi">${s.wajibGantiKataSandi?'<span class="badge status-peringatan">Wajib diganti</span>':'<span class="badge status-aman">Aktif</span>'}</td><td data-label="Tindakan"><div class="aksi"><button class="tombol sekunder" data-edit-staf="${amanHtml(s.idStaf)}">Edit / Reset Kata Sandi</button><button class="tombol sekunder" data-hapus-staf="${amanHtml(s.idStaf)}">Hapus</button></div></td></tr>`).join("");
   const pilihanRumahSakit='<option value="" disabled selected>Pilih rumah sakit</option>'+rumahSakit.filter(r=>r.aktif).map(r=>`<option value="${amanHtml(r.idRumahSakit)}">${amanHtml(r.nama)}</option>`).join("");
-  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><p class="teks-bantu panduan-staf">Admin dapat membuat akun Admin, Petugas Donor, dan Petugas RS. Pendonor mendaftar sendiri dari halaman login.</p><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Username</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Kata sandi</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="9">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama lengkap</label><input id="namaStaf" name="nama" required minlength="2" autocomplete="name"></div><div class="lapangan"><label for="usernameStaf">Username</label><input id="usernameStaf" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div><div class="lapangan"><label for="teleponStaf">Nomor HP</label><input id="teleponStaf" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}${lapangan("peran","Peran","select","",'<option value="" disabled selected>Pilih peran</option><option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option><option value="ADMIN">Admin</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi sementara (minimal 8 karakter)</label><input id="kataSandiStaf" name="password" type="password" minlength="8" autocomplete="new-password" required></div><label class="pilihan-centang"><input id="wajibGantiKataSandi" name="wajibGantiKataSandi" type="checkbox" checked><span>Wajib ganti kata sandi saat login pertama</span></label><div class="aksi form-penuh"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
+  $("#konten").innerHTML=`<h1 class="judul-halaman">Akun Staf</h1><p class="teks-bantu panduan-staf">Pengelola dapat membuat akun Pengelola, Petugas Donor, dan Petugas RS. Pendonor mendaftar sendiri dari halaman login.</p><div class="grid-dua"><article class="kartu"><h2>Daftar Staf</h2><div class="tabel-wrap"><table class="tabel"><thead><tr><th>ID</th><th>Nama</th><th>Username</th><th>Telepon</th><th>Tanggal lahir</th><th>Peran</th><th>Rumah sakit</th><th>Kata sandi</th><th>Tindakan</th></tr></thead><tbody>${baris||'<tr><td colspan="9">Belum ada akun staf.</td></tr>'}</tbody></table></div></article><article class="kartu"><h2 id="judulFormStaf">Buat Akun Staf</h2><form id="formStaf" class="grid-form"><input id="idStaf" type="hidden"><div class="lapangan"><label for="namaStaf">Nama lengkap</label><input id="namaStaf" name="nama" required minlength="2" autocomplete="name"></div><div class="lapangan"><label for="usernameStaf">Username</label><input id="usernameStaf" name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" autocomplete="username" placeholder="3-30 huruf, angka, titik, _ atau -"></div><div class="lapangan"><label for="teleponStaf">Nomor HP</label><input id="teleponStaf" name="telepon" type="tel" inputmode="tel" required placeholder="08xx atau +62 8xx" autocomplete="tel"></div>${lapangan("tanggalLahir","Tanggal lahir","date","","",{min:"1900-01-01",maks:tanggalMaksAdmin()})}${lapangan("peran","Peran","select","",'<option value="" disabled selected>Pilih peran</option><option value="PETUGAS_DONOR">Petugas Donor</option><option value="PETUGAS_RS">Petugas RS</option><option value="ADMIN">Pengelola</option>')}${lapangan("idRumahSakit","Rumah sakit","select","",pilihanRumahSakit)}<div class="lapangan"><label id="labelKataSandiStaf" for="kataSandiStaf">Kata sandi sementara (minimal 8 karakter)</label><input id="kataSandiStaf" name="password" type="password" minlength="8" autocomplete="new-password" required></div><label class="pilihan-centang"><input id="wajibGantiKataSandi" name="wajibGantiKataSandi" type="checkbox" checked><span>Wajib ganti kata sandi saat login pertama</span></label><div class="aksi form-penuh"><button class="tombol">Simpan Akun</button><button id="batalEditStaf" class="tombol sekunder" type="button" hidden>Batal edit</button></div></form></article></div>`;
   siapkanPaginasiTabel($("#konten"));
   siapkanLihatSandi($("#formStaf"));
   const form=$("#formStaf");
@@ -874,7 +874,7 @@ async function layarStaf(){
     $("#teleponStaf").value=staf.telepon;
     aturTanggalDropdown(form,staf.tanggalLahir);
     if(staf.peran==="ADMIN"&&!Array.from($("#peran").options).some(option=>option.value==="ADMIN")){
-      const option=new Option("Admin","ADMIN");option.dataset.editOnly="true";$("#peran").add(option);
+      const option=new Option("Pengelola","ADMIN");option.dataset.editOnly="true";$("#peran").add(option);
     }
     $("#peran").value=staf.peran;
     $("#peran").disabled=true;

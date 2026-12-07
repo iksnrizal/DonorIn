@@ -30,6 +30,7 @@ public final class SeedData {
                 buatTabelMigrasi(koneksi);
                 if (sudahDiisi(koneksi)) {
                     migrasikanDataContohLama(koneksi);
+                    migrasikanIdKantongRingkas(koneksi);
                     koneksi.commit();
                     return;
                 }
@@ -40,6 +41,7 @@ public final class SeedData {
                 buatPermintaanDanDistribusi(koneksi);
                 tambahStokDataset(koneksi);
                 tandaiMigrasiSelesai(koneksi);
+                migrasikanIdKantongRingkas(koneksi);
                 koneksi.commit();
             } catch (SQLException | RuntimeException e) {
                 try {
@@ -236,6 +238,38 @@ public final class SeedData {
             }
         }
         migrasikanStokDataset(koneksi);
+    }
+
+    private static void migrasikanIdKantongRingkas(Connection koneksi) throws SQLException {
+        List<String> idLama = new ArrayList<>();
+        int nomorBerikutnya = 1;
+        try (PreparedStatement ps = koneksi.prepareStatement(
+                "SELECT id_kantong FROM produk_darah ORDER BY id_kantong");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String id = rs.getString(1);
+                if (id.matches("BAG-\\d{4,}")) {
+                    nomorBerikutnya = Math.max(nomorBerikutnya,
+                        Integer.parseInt(id.substring(4)) + 1);
+                } else {
+                    idLama.add(id);
+                }
+            }
+        }
+
+        if (!idLama.isEmpty()) {
+            try (var statement = koneksi.createStatement()) {
+                statement.execute("PRAGMA defer_foreign_keys = ON");
+            }
+            for (String idLamaSaatIni : idLama) {
+                String idBaru = "BAG-" + String.format("%04d", nomorBerikutnya++);
+                eksekusi(koneksi, "UPDATE produk_darah SET id_kantong=? WHERE id_kantong=?",
+                    idBaru, idLamaSaatIni);
+                eksekusi(koneksi, "UPDATE catatan_distribusi SET id_kantong=? WHERE id_kantong=?",
+                    idBaru, idLamaSaatIni);
+            }
+        }
+        PembuatId.sinkronkan("BAG", nomorBerikutnya - 1);
     }
 
     private static void migrasikanStokDataset(Connection koneksi) throws SQLException {

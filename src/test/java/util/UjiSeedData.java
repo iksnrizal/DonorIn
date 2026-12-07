@@ -43,6 +43,9 @@ class UjiSeedData {
         assertEquals(12, jumlah(database,"skrining_kesehatan"));
         assertEquals(10, jumlah(database,"permintaan_darah"));
         assertEquals(4, jumlah(database,"catatan_distribusi"));
+        assertEquals(90, jumlah(database,"produk_darah"));
+        assertEquals(0, jumlah(database,"produk_darah",
+            "id_kantong LIKE 'BAG-DATA-%' OR id_kantong LIKE 'BAG-DEMO-%'"));
         assertEquals(6, jumlah(database,"pendonor","status_jadwal IS NOT NULL"));
         assertEquals(0, jumlah(database,"pendonor","username IS NULL"));
         assertEquals(0, jumlah(database,"pendonor","id_pendonor LIKE '%DEMO%'"));
@@ -119,6 +122,60 @@ class UjiSeedData {
             }
             indeksGolongan++;
         }
+        try (Connection koneksi = database.getConnection();
+             Statement pernyataan = koneksi.createStatement();
+             ResultSet hasil = pernyataan.executeQuery("PRAGMA foreign_key_check")) {
+            assertFalse(hasil.next());
+        }
+    }
+
+    @Test
+    void migrasiIdKantongRingkasMempertahankanRiwayatDistribusiDanUrutanId() throws Exception {
+        PengelolaDatabase database =
+            new PengelolaDatabase(folderSementara.resolve("id-kantong-lama.db").toString());
+        database.buatSkema();
+        SeedData.buatJikaKosong(database);
+
+        String idCatatan;
+        String idKantongLama;
+        try (Connection koneksi = database.getConnection()) {
+            koneksi.setAutoCommit(false);
+            try (Statement pernyataan = koneksi.createStatement()) {
+                pernyataan.execute("PRAGMA defer_foreign_keys = ON");
+                try (ResultSet hasil = pernyataan.executeQuery(
+                        "SELECT id_catatan,id_kantong FROM catatan_distribusi LIMIT 1")) {
+                    assertTrue(hasil.next());
+                    idCatatan = hasil.getString("id_catatan");
+                    idKantongLama = hasil.getString("id_kantong");
+                }
+            }
+            try (PreparedStatement produk = koneksi.prepareStatement(
+                        "UPDATE produk_darah SET id_kantong=? WHERE id_kantong=?");
+                 PreparedStatement distribusi = koneksi.prepareStatement(
+                        "UPDATE catatan_distribusi SET id_kantong=? WHERE id_kantong=?")) {
+                produk.setString(1, "BAG-DATA-LAMA");
+                produk.setString(2, idKantongLama);
+                assertEquals(1, produk.executeUpdate());
+                distribusi.setString(1, "BAG-DATA-LAMA");
+                distribusi.setString(2, idKantongLama);
+                assertEquals(1, distribusi.executeUpdate());
+            }
+            koneksi.commit();
+        }
+
+        SeedData.buatJikaKosong(database);
+
+        try (Connection koneksi = database.getConnection();
+             PreparedStatement pernyataan = koneksi.prepareStatement(
+                     "SELECT id_kantong FROM catatan_distribusi WHERE id_catatan=?")) {
+            pernyataan.setString(1, idCatatan);
+            try (ResultSet hasil = pernyataan.executeQuery()) {
+                assertTrue(hasil.next());
+                assertEquals("BAG-0091", hasil.getString(1));
+            }
+        }
+        assertEquals("BAG-0092", PembuatId.buat("BAG"));
+        assertEquals(4, jumlah(database,"catatan_distribusi"));
         try (Connection koneksi = database.getConnection();
              Statement pernyataan = koneksi.createStatement();
              ResultSet hasil = pernyataan.executeQuery("PRAGMA foreign_key_check")) {

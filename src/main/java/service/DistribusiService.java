@@ -72,7 +72,7 @@ public class DistribusiService {
                                               Admin admin)throws StokTidakCukupException{
         if(idPermintaan==null||idPermintaan.isBlank())
             throw new IllegalArgumentException("ID permintaan wajib diisi");
-        Objects.requireNonNull(admin,"Admin wajib diisi");
+        Objects.requireNonNull(admin,"Pengelola wajib diisi");
         PermintaanDarah r=permintaanRepository.findById(idPermintaan)
             .orElseThrow(()->new IllegalArgumentException("Permintaan tidak ditemukan"));
         if(r.getStatus()!=StatusPermintaan.MENUNGGU&&r.getStatus()!=StatusPermintaan.SEBAGIAN)
@@ -155,7 +155,7 @@ public class DistribusiService {
         if(idPermintaan==null||idPermintaan.isBlank())
             throw new IllegalArgumentException("ID permintaan wajib diisi");
         if(alasan==null||alasan.isBlank())throw new IllegalArgumentException("Alasan penolakan wajib diisi");
-        Objects.requireNonNull(admin,"Admin wajib diisi");
+        Objects.requireNonNull(admin,"Pengelola wajib diisi");
         PermintaanDarah r=permintaanRepository.findById(idPermintaan)
             .orElseThrow(()->new IllegalArgumentException("Permintaan tidak ditemukan"));
         if(r.getStatus()!=StatusPermintaan.MENUNGGU&&r.getStatus()!=StatusPermintaan.SEBAGIAN)
