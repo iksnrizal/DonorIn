@@ -12,6 +12,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.SecureRandom;
+import java.sql.*;
 import java.time.*;
 import java.util.*;
 
@@ -19,6 +20,7 @@ import java.util.*;
 public class PelayanServer implements HttpHandler {
     private static final long MAKS_HARI_BOOKING = 60;
     private static final String ID_ADMIN_AWAL = "STF-0001";
+    private final PengelolaDatabase database;
     private final PendonorRepository pendonorRepository;
     private final StafRepository stafRepository;
     private final RumahSakitRepository rumahSakitRepository;
@@ -35,6 +37,7 @@ public class PelayanServer implements HttpHandler {
     private final Map<String,SesiPengguna> sesi=new java.util.concurrent.ConcurrentHashMap<>();
 
     public PelayanServer(PengelolaDatabase database){
+        this.database=database;
         pendonorRepository=new PendonorRepository(database);
         stafRepository=new StafRepository(database);
         rumahSakitRepository=new RumahSakitRepository(database);
@@ -404,6 +407,23 @@ public class PelayanServer implements HttpHandler {
         String path=exchange.getRequestURI().getPath();String method=exchange.getRequestMethod();
         if(method.equals("POST")&&path.equals("/api/stock/discard-expired")){stokService.periksaKedaluwarsaDanAmbil(LocalDate.now());int n=stokService.buangKedaluwarsa();return Map.of("pesan",n+" kantong dibuang");}
         String[] bagian=path.split("/");
+        if(method.equals("DELETE")&&bagian.length==4&&bagian[1].equals("api")&&bagian[2].equals("stock")){
+            String idKantong=bagian[3];
+            ProdukDarah produk=produkRepository.findById(idKantong)
+                .orElseThrow(()->new ApiException(404,"Kantong darah tidak ditemukan"));
+            if(produk.getStatus()==StatusKantong.TERDISTRIBUSI)
+                throw new ApiException(409,"Kantong yang sudah didistribusikan tidak dapat dihapus");
+            try(Connection c=database.getConnection();
+                PreparedStatement ps=c.prepareStatement("DELETE FROM produk_darah WHERE id_kantong=? AND status<>?")){
+                ps.setString(1,idKantong);
+                ps.setString(2,StatusKantong.TERDISTRIBUSI.name());
+                if(ps.executeUpdate()!=1)
+                    throw new ApiException(409,"Kantong tidak dapat dihapus karena status atau riwayatnya");
+            }catch(SQLException e){
+                throw new ApiException(409,"Kantong tidak dapat dihapus karena masih memiliki riwayat distribusi");
+            }
+            return Map.of("pesan","Kantong darah berhasil dihapus");
+        }
         if(method.equals("POST")&&bagian.length==5&&bagian[1].equals("api")
                 &&bagian[2].equals("stock")){
             if(bagian[4].equals("reserve"))return ubahCadanganKantong(bagian[3],true);
@@ -546,6 +566,18 @@ public class PelayanServer implements HttpHandler {
             stafRepository.save(terbaru);
             return ringkasStaf(terbaru);
         }
+        if(method.equals("DELETE")&&bagian.length==4){
+            if(bagian[3].equals(pengguna.orang.getId()))
+                throw new ApiException(409,"Akun yang sedang digunakan tidak dapat dihapus");
+            Orang lama=stafRepository.findById(bagian[3])
+                .orElseThrow(()->new ApiException(404,"Akun staf tidak ditemukan"));
+            try{
+                stafRepository.delete(lama.getId());
+            }catch(IllegalStateException e){
+                throw new ApiException(409,"Akun staf tidak dapat dihapus karena masih memiliki riwayat donasi atau distribusi");
+            }
+            return Map.of("pesan","Akun staf berhasil dihapus");
+        }
         throw new ApiException(405,"Operasi akun staf tidak tersedia");
     }
     private Map<String,Object> permintaan(HttpExchange exchange)throws Exception{
@@ -569,6 +601,16 @@ public class PelayanServer implements HttpHandler {
             return Map.of("antrean",antrean);
         }
         String[] bagian=path.split("/");
+        if(method.equals("DELETE")&&bagian.length==4&&bagian[1].equals("api")&&bagian[2].equals("requests")){
+            periksaPeran(pengguna,"ADMIN");
+            PermintaanDarah permintaan=permintaanRepository.findById(bagian[3])
+                .orElseThrow(()->new ApiException(404,"Permintaan tidak ditemukan"));
+            if(permintaan.getJumlahTerpenuhi()>0||permintaan.getStatus()==StatusPermintaan.TERPENUHI
+                    ||permintaan.getStatus()==StatusPermintaan.SEBAGIAN)
+                throw new ApiException(409,"Permintaan yang sudah diproses atau sebagian terpenuhi tidak dapat dihapus");
+            distribusiService.hapusPermintaanManual(bagian[3]);
+            return Map.of("pesan","Permintaan berhasil dihapus");
+        }
         if(method.equals("POST")&&bagian.length==5&&bagian[4].equals("reject")){
             periksaPeran(pengguna,"ADMIN");
             Map<String,Object> body=bacaObjek(exchange);
@@ -583,7 +625,13 @@ public class PelayanServer implements HttpHandler {
             String idRumah=((PetugasRS)pengguna.orang).getIdRumahSakit();
             RumahSakit rumah=rumahSakitRepository.findById(idRumah).orElseThrow(()->new ApiException(404,"Rumah sakit tidak ditemukan"));
             if(!rumah.isAktif())throw new ApiException(403,"Rumah sakit akun ini sedang nonaktif");
-            PermintaanDarah r=new PermintaanDarah(PembuatId.buat("REQ"),rumah,GolonganDarah.valueOf(teks(b,"golonganDarah")),JenisProduk.valueOf(teks(b,"jenisProduk")),Integer.parseInt(teks(b,"jumlah")),PrioritasPermintaan.valueOf(teks(b,"prioritas","BIASA")),LocalDateTime.now(),teks(b,"catatanKlinis",""));
+            String prioritas=teks(b,"prioritas","BIASA").toUpperCase(Locale.ROOT);
+            if(!Set.of("KRITIS","DARURAT","BIASA").contains(prioritas))
+                throw new ApiException(400,"Prioritas harus KRITIS, DARURAT, atau BIASA");
+            int jumlah;
+            try{jumlah=Integer.parseInt(teks(b,"jumlah"));}catch(Exception e){throw new ApiException(400,"Jumlah kantong harus berupa angka");}
+            if(jumlah<=0)throw new ApiException(400,"Jumlah kantong harus lebih dari nol");
+            PermintaanDarah r=new PermintaanDarah(PembuatId.buat("REQ"),rumah,GolonganDarah.valueOf(teks(b,"golonganDarah")),JenisProduk.valueOf(teks(b,"jenisProduk")),jumlah,PrioritasPermintaan.valueOf(prioritas),LocalDateTime.now(),teks(b,"catatanKlinis",""));
             distribusiService.ajukanPermintaan(r);return ringkasPermintaan(r);
         }
         if(method.equals("GET")){

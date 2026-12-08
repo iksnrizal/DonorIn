@@ -14,6 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UjiManajemenStafRumahSakit extends PembantuUjiDonorIn {
     @Test
+    void akunStafTambahanDapatDihapusManualTetapiAkunAktifDitolak() throws Exception {
+        String admin=masukAdmin();
+        HttpResponse<String> dibuat=panggil("POST","/api/staff",admin,
+            "{\"nama\":\"Staf Hapus\",\"username\":\"staf.hapus\",\"telepon\":\""+util.DataUji.nomorPonsel()+"\","
+            +"\"tanggalLahir\":\"1992-04-10\",\"peran\":\"PETUGAS_DONOR\",\"password\":\"Rahasia123\"}");
+        assertEquals(200,dibuat.statusCode(),dibuat.body());
+        String id=String.valueOf(bacaJson(dibuat).get("idStaf"));
+        assertEquals(200,panggil("DELETE","/api/staff/"+id,admin,"").statusCode());
+        assertEquals(409,panggil("DELETE","/api/staff/STF-0001",admin,"").statusCode());
+    }
+    @Test
     void adminDapatMembuatAkunAdminTambahan() throws Exception {
         String sandi = util.KredensialUji.AKUN_BARU;
         var respons = panggil("POST", "/api/staff", masukAdmin(),

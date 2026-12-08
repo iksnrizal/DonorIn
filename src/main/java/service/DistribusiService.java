@@ -26,6 +26,17 @@ public class DistribusiService {
         for(PermintaanDarah r:permintaanRepository.findAll())if(r.getStatus()!=StatusPermintaan.TERPENUHI&&r.getStatus()!=StatusPermintaan.DITOLAK)antrean.add(r);
     }
     public synchronized void ajukanPermintaan(PermintaanDarah permintaan){permintaanRepository.save(permintaan);if(antrean.stream().noneMatch(r->r.getIdPermintaan().equals(permintaan.getIdPermintaan())))antrean.offer(permintaan);}
+    public synchronized void hapusPermintaanManual(String idPermintaan){
+        if(idPermintaan==null||idPermintaan.isBlank())
+            throw new IllegalArgumentException("ID permintaan wajib diisi");
+        PermintaanDarah r=permintaanRepository.findById(idPermintaan)
+            .orElseThrow(()->new IllegalArgumentException("Permintaan tidak ditemukan"));
+        if(r.getJumlahTerpenuhi()>0||r.getStatus()==StatusPermintaan.TERPENUHI
+                ||r.getStatus()==StatusPermintaan.SEBAGIAN)
+            throw new IllegalArgumentException("Permintaan yang sudah diproses tidak dapat dihapus");
+        permintaanRepository.delete(idPermintaan);
+        antrean.removeIf(item->item.getIdPermintaan().equals(idPermintaan));
+    }
     public synchronized PriorityQueue<PermintaanDarah> getAntrean(){return new PriorityQueue<>(antrean);}
     public synchronized PermintaanDarah prosesBerikutnya(Admin admin) throws StokTidakCukupException{
         return prosesBerikutnyaDenganHasil(admin).permintaan();

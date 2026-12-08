@@ -17,6 +17,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UjiAlurPermintaanDistribusi extends PembantuUjiDonorIn {
     @Test
+    void hapusManualPermintaanMenungguSementaraKantongTerdistribusiDitolak() throws Exception {
+        String petugasRs=masukPetugasRs();
+        HttpResponse<String> dibuat=panggil("POST","/api/requests",petugasRs,
+            "{\"golonganDarah\":\"O_POSITIF\",\"jenisProduk\":\"PRC\",\"jumlah\":1,"
+            +"\"prioritas\":\"DARURAT\",\"catatanKlinis\":\"Uji hapus manual\"}");
+        assertEquals(200,dibuat.statusCode(),dibuat.body());
+        String idPermintaan=String.valueOf(bacaJson(dibuat).get("idPermintaan"));
+        assertEquals("DARURAT",bacaJson(dibuat).get("prioritas"));
+
+        String admin=masukAdmin();
+        HttpResponse<String> dihapus=panggil("DELETE","/api/requests/"+idPermintaan,admin,"");
+        assertEquals(200,dihapus.statusCode(),dihapus.body());
+        List<?> antrean=(List<?>)bacaJson(panggil("GET","/api/requests/queue",admin,"")).get("antrean");
+        assertTrue(antrean.stream().map(Map.class::cast)
+            .noneMatch(p->idPermintaan.equals(p.get("idPermintaan"))));
+
+        String idKantong;
+        try(Connection koneksi=database.getConnection();
+            PreparedStatement pilih=koneksi.prepareStatement(
+                "SELECT id_kantong FROM produk_darah WHERE status='TERSEDIA' LIMIT 1");
+            ResultSet hasil=pilih.executeQuery()){
+            assertTrue(hasil.next());
+            idKantong=hasil.getString(1);
+        }
+        try(Connection koneksi=database.getConnection();
+            PreparedStatement ubah=koneksi.prepareStatement(
+                "UPDATE produk_darah SET status='TERDISTRIBUSI' WHERE id_kantong=?")){
+            ubah.setString(1,idKantong);
+            assertEquals(1,ubah.executeUpdate());
+        }
+        assertEquals(409,panggil("DELETE","/api/stock/"+idKantong,admin,"").statusCode());
+    }
+    @Test
     void rumahSakitMengajukanPermintaanAdminMendistribusikanDanRiwayatTersimpan()
             throws Exception {
         String petugasRs = masukPetugasRs();
